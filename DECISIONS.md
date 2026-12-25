@@ -6,7 +6,7 @@ Admin'in onayladığı önemli teknik kararlar. Mimarinin bütünü `docs/archit
 
 **Tarih:** 24 Aralık 2026
 
-**Karar:** Kampanya verisi, gönderim kuyruğu ve worker'ların ortak hız sınırı aynı PostgreSQL veritabanında durur. Ayrı bir kuyruk veya önbellek servisi yoktur.
+**Karar:** Kampanya verisi, gönderim kuyruğu ve worker'ların ortak hız sınırı aynı PostgreSQL veritabanında durur. Sürüm 18'dir. Ayrı bir kuyruk veya önbellek servisi yoktur.
 
 **Neden:**
 
@@ -155,7 +155,7 @@ Admin'in onayladığı önemli teknik kararlar. Mimarinin bütünü `docs/archit
 
 **Tarih:** 25 Aralık 2026
 
-**Karar:** Doğrulanmış LLM cevabı PostgreSQL'de 7 gün saklanır. Claude'a gidecek girdi birebir aynıysa yeni çağrı yapılmaz. "Yeniden üret" kaydı atlar.
+**Karar:** Doğrulanmış LLM cevabı PostgreSQL'de 7 gün saklanır. Brief, model, effort, prompt sürümü ve şema sürümü birebir aynıysa yeni çağrı yapılmaz. Kayıtlı içerik de canlı cevapla aynı SSE akışıyla döner. "Yeniden üret" kaydı atlar.
 
 **Neden:** Tekrarlanan brief için token harcanmaz ve cevap hemen gelir.
 
@@ -165,3 +165,45 @@ Admin'in onayladığı önemli teknik kararlar. Mimarinin bütünü `docs/archit
 - **Bellekte saklamak:** Tablo gerekmez, ama süreç yeniden başlayınca kaybolur.
 
 **Bedeli:** Bir tablo ve süresi dolan kayıtların temizliği eklenir.
+
+## 12. Kitle önizlemede kaydedilir, onayda yalnızca daralır
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Segment hesaplanınca seçilen kişiler kaydedilir. Onayda bu listeden hâlâ kurala uyan ve izni olanlar kalır, yeni kişi eklenmez. Pazarlamacı isterse kitleyi yeniler ve yeni sayıyı görerek onaylar.
+
+**Neden:** İnsan, görmediği bir kişiye mesaj gitmesini onaylamış olmaz. İznini çeken veya satın alma yapan kişi de listede kalmaz.
+
+**Değerlendirilen alternatifler:**
+
+- **Onayda baştan hesaplamak:** Önizlemede olmayan kişiler kampanyaya girebilir.
+- **Listeyi aynen dondurmak:** Arada satın alma yapan kişi hatırlatma alır.
+
+**Bedeli:** Taslak başına kitle kadar satır saklanır. Önizlemeden sonra uygun hale gelen kişi, kitle yenilenmezse kampanyayı kaçırır.
+
+## 13. Varsayılan model: Claude Haiku 5.5
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Varsayılan model `claude-haiku-5-5`. Model adı config'ten gelir.
+
+**Neden:** Şu anki Claude modelleri içinde en hızlısı ve en ucuzudur. Metnin akması ve denemeler için uygundur.
+
+**Değerlendirilen alternatifler:**
+
+- **Claude Sonnet 5.6:** Token başına yaklaşık 20 kat pahalıdır. Haiku eval hedeflerini tutturamazsa ilk adaydır.
+- **Claude Opus 5.6:** Token başına yaklaşık 40 kat pahalıdır ve 30 günlük veri saklama ister.
+
+**Bedeli:** Zor brief'lerde kural doğruluğu daha düşük olabilir. Bunu eval seti ölçer.
+
+## 14. Ulaşmayan istek ile sonucu bilinmeyen istek ayrılır
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Provider'a bağlantı hiç kurulamadıysa mesajın gitmediği kesindir; haklar bitince durum `failed` olur. Bağlantı kurulduktan sonraki kopma, timeout ve 5xx belirsizdir; çözülmezse durum `unknown` olur.
+
+**Neden:** Dashboard ve metrikler doğru kalır. `unknown` yalnızca gerçekten gitmiş olabilecek mesajları gösterir.
+
+**Değerlendirilen alternatif:** Bütün ağ hatalarını belirsiz saymak. Daha basittir, ama provider kapalıyken bütün mesajlar "gitmiş olabilir" görünür.
+
+**Bedeli:** Hata sınıflandırması bağlantı anını izlemek zorundadır.

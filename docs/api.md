@@ -5,7 +5,7 @@
 ## 1. Genel kurallar
 
 - Adresler `/api` ile başlar. Gövde JSON, alan adları camelCase, zamanlar UTC ve RFC 3339 biçimindedir.
-- **Sürüm:** Kampanyayı değiştiren her istek, gördüğü `version` değerini gönderir. Değer eskiyse 409 `versionConflict` döner. Brief, kural, içerik veya kanal değişince `version` artar; onay ve iptal artırmaz.
+- **Sürüm:** Kampanyayı değiştiren her istek, gördüğü `version` değerini gönderir. Değer eskiyse 409 `versionConflict` döner. Brief, kural, kitle, içerik veya kanal değişince `version` artar; onay ve iptal artırmaz.
 - Onaylanan veya iptal edilen kampanya değiştirilemez: 409 `campaignNotEditable`.
 - Bilinmeyen alan içeren istek 400 alır.
 - Giriş ve yetki yoktur (mimari bölüm 12).
@@ -21,6 +21,7 @@
 | `PUT /api/campaigns/{id}/brief` | `{ version, brief }` | Kampanya; kural ve içerik temizlenir |
 | `POST /api/campaigns/{id}/segment` | `{ version }` | Kural üretir, kampanya döner. Kural zaten varsa kayıtlı cevap kullanılmaz |
 | `PATCH /api/campaigns/{id}/segment` | `{ version, conditions }` | Değer değiştirir veya koşul siler |
+| `POST /api/campaigns/{id}/audience` | `{ version }` | Kitleyi güncel veriyle yeniden hesaplar, LLM çağırmaz |
 | `POST /api/campaigns/{id}/content` | `{ version }` | İçerik üretir, **SSE akışı** |
 | `PUT /api/campaigns/{id}/content` | `{ version, smsBody, emailSubject, emailBody }` | Kampanya |
 | `PUT /api/campaigns/{id}/channels` | `{ version, channels }` | Kampanya; en az bir kanal |
@@ -59,7 +60,13 @@
     "unsupportedRequests": [],
     "clarificationQuestion": null
   },
-  "audience": { "matched": 1140, "sms": 850, "email": 1020 },
+  "audience": {
+    "matched": 1140,
+    "sms": 850,
+    "email": 1020,
+    "calculatedAt": "2026-12-25T14:01:00Z",
+    "removedAtApproval": null
+  },
   "content": {
     "smsBody": "Merhaba {{first_name}}, sepetin seni bekliyor. %50 indirimi kaçırma!",
     "emailSubject": "{{first_name}}, sepetinde %30 indirim var",
@@ -82,6 +89,7 @@
 
 - **`status`:** `draft`, `scheduled`, `sending`, `completed`, `cancelled`. `draft` ve `cancelled` dışındakiler hesaplanır.
 - **`segment`, `audience`, `content`, `limitReport`** henüz yoksa `null` olur.
+- **`audience`** önizlemede kaydedilen kitledir. Onayda yalnızca küçülebilir; sayılar güncellenir ve çıkan kişi sayısı `removedAtApproval` alanına yazılır.
 - **`limitReport`** kapalı kanalı içermez. `excess`, en uzun metinden kısaltılması gereken karakterdir; aşım yoksa 0.
 - **`approvalBlockers`** boşsa onay düğmesi açılır. Değerler: `segmentMissing`, `clarificationNeeded`, `audienceEmpty`, `contentMissing`, `limitExceeded`.
 
@@ -130,6 +138,8 @@ Arayüz onay kararını kendisi hesaplamaz, `approvalBlockers` alanını kullan�
 | `restarted` | `{ attempt }` | Çıktı geçersizdi; ekrandaki metni temizle |
 | `completed` | Kampanya | Kaydedildi; limit raporu içindedir |
 | `failed` | Hata (bölüm 7) | Üretim bitti, önceki içerik korunur |
+
+Kayıtlı cevap kullanıldığında da akış aynıdır: her alan için bir `delta`, ardından `completed`.
 
 Her akış tam olarak bir `completed` veya `failed` ile biter. Hiçbiri gelmeden kapanan akış hata sayılır. Akış başlamadan oluşan hatalar normal HTTP hatasıdır.
 

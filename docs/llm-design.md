@@ -21,13 +21,15 @@ Bu dosya Claude'a ne gönderildiğini, ne beklendiğini ve çıktının nasıl k
 
 | Ayar | Segment | İçerik |
 | --- | --- | --- |
-| Model | `claude-opus-5-6` (config) | Aynı |
+| Model | `claude-haiku-5-5` (config) | Aynı |
 | Effort | `medium` | `low` |
 | `max_tokens` | 16.000 | 16.000 |
 | Toplam süre sınırı | 60 sn | 120 sn |
 | Çıktı biçimi | `output_config.format`, JSON şema | Aynı |
 
 - Bütün değerler config'ten gelir. Effort değerleri başlangıç noktasıdır, eval ile ayarlanır.
+- **Model:** Kimlik 25 Aralık 2026'da [Anthropic dokümanından](https://platform.claude.com/docs/en/models/haiku-5-5/overview) doğrulandı. Gerçek key ile henüz denenmedi. Haiku 5.5 şu anki modellerin en hızlısı ve en ucuzudur; effort ve yapılandırılmış çıktıyı destekler. `temperature` gibi örnekleme parametreleri gönderilmez, bu model 400 döner.
+- **Ne zaman değişir:** Eval hedefleri (bölüm 8) tutmazsa önce effort artırılır, yetmezse config'ten `claude-sonnet-5-6` denenir.
 - `max_tokens` yüksek tutulur, çünkü modelin düşünme payı da bu sınıra dahildir.
 - 429, 5xx ve bağlantı hatalarında tekrarı resmi SDK yapar (varsayılan 2 kez). Üzerine ikinci bir retry döngüsü yazılmaz.
 - Reddedilen istek başka modele otomatik geçirilmez. Pazarlamacı hatayı görür ve brief'i değiştirir; eval de hep tek modeli ölçer.
@@ -281,10 +283,10 @@ Doğrulanan metindeki sayılar ve linkler brief ile karşılaştırılır. Brief
 
 Doğrulamadan geçen cevap `llm_responses` tablosunda 7 gün (config) saklanır.
 
-- **Anahtar:** Çağrı türü, model, effort, prompt sürümü, şema ve Claude'a giden girdinin tamamının hash'i. Bunlardan biri değişirse kayıt kullanılmaz. Brief'in başındaki ve sonundaki boşluklar atılır, başka benzetme yapılmaz.
+- **Anahtar:** Çağrı türü, model, effort, prompt sürümü, şema ve Claude'a giden girdinin tamamının hash'i. Prompt ve şema sürümü, dosya içeriğinin hash'idir; elle artırılması unutulamaz. Bunlardan biri değişirse kayıt kullanılmaz. Brief'in başındaki ve sonundaki boşluklar atılır, başka benzetme yapılmaz.
 - **Yeniden üretim:** Kampanyada bu brief için zaten kural veya içerik varsa istek "yeniden üret" sayılır, kayıt atlanır ve yeni cevap üzerine yazılır.
 - Kayıttan gelen cevap da bütün backend kontrollerinden geçer; kitle ve limitler güncel veriyle hesaplanır.
-- İçerik kayıttan gelirse akış tek parça halinde gelir.
+- İçerik kayıttan gelse de endpoint aynı SSE akışını döner: her alan için bir `delta`, sonra `completed`. Arayüz kayıtlı ve canlı cevabı ayırt etmez, tek okuyucu yeter.
 - Geçersiz çıktı ve hata saklanmaz. Eval kaydı kullanmaz, her zaman modeli ölçer.
 
 ## 6. Prompt injection

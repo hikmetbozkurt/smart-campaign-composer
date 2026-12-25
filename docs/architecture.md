@@ -45,7 +45,7 @@ flowchart LR
 ## 3. Kullanıcı akışı
 
 1. **Brief:** `api` kampanyayı kaydeder.
-2. **Kitle:** LLM segment kuralı üretir. Backend doğrular, parametreli SQL'e çevirir, kanal başına kişi sayısını döner.
+2. **Kitle:** LLM segment kuralı üretir. Backend doğrular, parametreli SQL'e çevirir, kitleyi kaydeder ve kanal başına kişi sayısını döner.
 3. **İçerik:** LLM çıktısı ekrana akar. Akış bitince tam JSON doğrulanır; doğrulanana kadar onay düğmesi kapalıdır.
 4. **Önizleme ve düzenleme:** Pazarlamacı metni gerçek alıcı örnekleriyle görür ve düzenler. Her kayıtta metin bütün uygun alıcılar için yeniden doğrulanır (bölüm 4.3).
 5. **Onay:** Pazarlamacı hemen gönderir veya tarih seçer. Tek transaction'da kampanya onaylanır ve alıcı başına gönderim satırları oluşur.
@@ -102,7 +102,7 @@ Claude SQL değil, kapalı bir listeden seçilmiş koşullar üretir. Örnek bri
 
 - **Sıra:** `(occurred_at, id)`. İki event aynı andaysa artan `id` belirler, sonuç her zaman aynıdır.
 - **Satın alma:** Herhangi bir ürün sayılır; sepetteki ürünle eşleştirme yapılmaz.
-- Bu beş senaryo ve eşit zaman durumu hem entegrasyon testine hem eval setine girer. Sorgu bu senaryolarla PostgreSQL 16 üzerinde denendi, sonuçlar tabloyla aynı.
+- Bu beş senaryo ve eşit zaman durumu hem entegrasyon testine hem eval setine girer. Sorgu bu senaryolarla PostgreSQL 18.7 üzerinde denendi, sonuçlar tabloyla aynı.
 
 ### 4.2 Doğrulama zinciri
 
@@ -173,7 +173,7 @@ Brief güvenilmeyen girdidir. Prompt'ta veri olarak ayrılır, ama güvenlik bun
 
 - Müşteri verisi prompt'a girmez; büyük veritabanı token sayısını artırmaz.
 - Elle düzeltme, limit aşımı ve onay Claude çağırmaz.
-- Aynı brief yeniden gelirse kayıtlı ve doğrulanmış cevap kullanılır. Eşleşme birebirdir; benzer brief'ler farklı kitle isteyebilir. Pazarlamacı "yeniden üret" derse kayıt atlanır.
+- Aynı brief yeniden gelirse kayıtlı ve doğrulanmış cevap kullanılır. Kayıt anahtarı brief ile birlikte model, effort, prompt sürümü ve şema sürümünü de içerir; biri değişince eski cevap kullanılmaz. Eşleşme birebirdir; benzer brief'ler farklı kitle isteyebilir. Pazarlamacı "yeniden üret" derse kayıt atlanır.
 - Model ve effort config'tedir; daha ucuzu ancak eval sonucuna bakılarak seçilir.
 
 ### 4.8 Mock LLM ve eval
@@ -192,6 +192,7 @@ Brief güvenilmeyen girdidir. Prompt'ta veri olarak ayrılır, ama güvenlik bun
 | `channel_consents` | kullanıcı, kanal, izin var mı, değişim zamanı | PK (kullanıcı, kanal) |
 | `user_events` | artan `id`, kullanıcı, tür (sepete ekleme, satın alma), tutar, zaman | |
 | `campaigns` | brief, `version`, segment kuralı (JSONB), içerik, açık kanallar, parmak izi, `approved_at`, `scheduled_at` | en az bir açık kanal |
+| `campaign_audience` | kampanya, kanal, kullanıcı (önizlenen kitle) | PK (kampanya, kanal, kullanıcı) |
 | `deliveries` | kampanya, kullanıcı, kanal, adres ve metin (dondurulmuş), durum, `next_attempt_at`, lease bilgisi | **unique (kampanya, kullanıcı, kanal)** |
 | `delivery_attempts` | gönderim, deneme no, sonuç, HTTP kodu, `Retry-After`, süre | unique (gönderim, deneme no) |
 | `channel_limits` | kanal, `next_slot_at`, `paused_until` | PK (kanal) |
@@ -199,7 +200,7 @@ Brief güvenilmeyen girdidir. Prompt'ta veri olarak ayrılır, ama güvenlik bun
 
 `deliveries` hem kuyruk hem durum kaydıdır. Bekleyen satırlar için kısmi index kullanılır.
 
-**Segment index'leri:** `user_events (user_id, event_type, occurred_at DESC, id DESC)` ve `users (city)`. 500 bin kullanıcı ve 2 milyon event ile PostgreSQL 16'da denendi: terk edilmiş sepet sorgusu index'siz 15 saniyede bitmedi, index'lerle yaklaşık 60 ms sürdü.
+**Segment index'leri:** `user_events (user_id, event_type, occurred_at DESC, id DESC)` ve `users (city)`. 500 bin kullanıcı ve 2 milyon event ile PostgreSQL 18.7'de denendi: terk edilmiş sepet sorgusu index'siz 15 saniyede bitmedi, index'lerle 100 ms'nin altında sürdü.
 
 **Kampanya durumu:** Yalnızca `draft`, `approved` ve `cancelled` saklanır. "Zamanlandı", `scheduled_at` gelecekteyse; "gönderiliyor" ve "tamamlandı", açık gönderim kalıp kalmadığından hesaplanır; iki kayıt birbiriyle çelişemez.
 
@@ -221,7 +222,13 @@ stateDiagram-v2
 
 ### 6.1 Onay
 
-`api` kampanya satırını kilitler, sürümü kontrol eder, kitleyi o an yeniden hesaplar, metinleri kişiselleştirir ve bütün gönderim satırlarını aynı transaction'da yazar.
+`api` kampanya satırını kilitler, sürümü kontrol eder, kitleyi belirler, metinleri kişiselleştirir ve bütün gönderim satırlarını aynı transaction'da yazar.
+
+**Kitle onayda yalnızca daralabilir.** Segment hesaplanınca seçilen kişiler kanal başına `campaign_audience` tablosuna yazılır; pazarlamacının gördüğü sayı budur. Onayda bu listeden yalnızca hâlâ kurala uyan ve izni olanlar kalır. Önizlemeden sonra kurala uyan veya izin veren kişi eklenmez.
+
+- Çıkan kişi sayısı onay sonucunda gösterilir.
+- Taslak uzun süre beklediyse pazarlamacı "kitleyi yenile" ile listeyi güncel veriyle yeniden hesaplar. Claude çağrılmaz, `version` artar ve yeni sayı görülmeden onay verilemez.
+- Onaydan sonra liste silinir; kalıcı kayıt `deliveries` tablosudur.
 
 - Aynı onay ikinci kez gelirse mevcut sonuç döner, yeni satır oluşmaz.
 - İçerik başka sekmede değiştiyse sürüm uyuşmaz, 409 döner.
@@ -253,6 +260,8 @@ stateDiagram-v2
 Kanal başına tek satır (`channel_limits`), bütün worker'lar için sıradaki gönderim zamanını tutar. Worker aldığı iş kadar ardışık slot ayırır ve her mesajı kendi slotunda yollar. Worker sayısı artınca toplam hız değişmez.
 
 - **Varsayılan hız saniyede 90.** Slotlar tam 100'e ayarlanırsa ağ gecikmesi mesajları sıkıştırıp sınırı aşabilir. 100 ms'den fazla geciken slot kullanılmaz, yenisi alınır.
+- **429 önceden ayrılmış slotları da durdurur.** 429 alan worker `paused_until` değerini yazar. Her worker, slotu gelince ve isteği yollamadan hemen önce bu değeri okur; mola varsa slotunu kullanmaz, mesajı mola sonuna bırakır ve sonra yeni slot alır. Yeni slotlar mola bitmeden verilmez. Yalnızca 429 yazıldığı anda ağa çıkmış istekler geri çağrılamaz.
+- **HTTP istemcisinin otomatik tekrarı kapalıdır.** Go, `Idempotency-Key` taşıyan isteği kopan bağlantıda kendiliğinden yeniden yollar ve hız sınırını atlar. İstek gövdesi yeniden okunamaz verilir (`GetBody = nil`); bütün tekrarlar kuyruktan geçer.
 - SMS ve email ayrı sınıra ve ayrı worker havuzuna sahiptir; biri durursa diğeri devam eder.
 - Mock provider da 100'ü bağımsız uygular ve aşımda 429 döner.
 
@@ -262,28 +271,33 @@ Kanal başına tek satır (`channel_limits`), bütün worker'lar için sıradaki
 | --- | --- | --- |
 | 2xx | Kabul edildi | `sent` |
 | 429 | Kabul edilmedi, hız aşıldı | Bütün kanal `Retry-After` kadar durur; deneme hakkı harcanmaz |
-| 5xx, timeout, kopma | Sonuç belirsiz | Aynı key ile, artan bekleme ve jitter; en fazla 5 deneme |
+| Bağlantı hiç kurulamadı (reddedildi, DNS hatası) | Provider'a kesin ulaşmadı | Artan bekleme ve jitter; en fazla 5 deneme |
+| 5xx, bağlantı kurulduktan sonra timeout veya kopma | Sonuç belirsiz | Aynı key ile, artan bekleme ve jitter; en fazla 5 deneme |
 | 409 | Aynı key hâlâ işleniyor | Aynı key ile kısa bekleme sonrası tekrar |
 | Diğer 4xx | Kalıcı hata | `failed`, tekrar yok |
 
 - **`Retry-After`** saniye veya HTTP tarihi olabilir. Tarih, yanıttaki `Date` header'ına göre hesaplanır; saat farkı sonucu bozmaz. Eksik, geçersiz veya geçmişteyse normal bekleme uygulanır.
 - Bekleme hiçbir zaman `Retry-After` değerinden kısa olmaz. Her gönderimin bir son tarihi vardır (varsayılan 1 saat); süre buna sığmıyorsa erken denemek yerine gönderim sonlandırılır.
-- Haklar veya süre bittiğinde, herhangi bir denemenin sonucu belirsiz kaldıysa durum `failed` değil `unknown` olur.
+- Haklar veya süre bittiğinde, herhangi bir denemenin sonucu belirsiz kaldıysa durum `unknown` olur. Hiçbir deneme provider'a ulaşmadıysa veya hepsi kesin reddedildiyse `failed` olur.
+- Sınır, isteğe bir bağlantı atanıp atanmadığıdır (`httptrace.GotConn`). Bağlantı varsa ihtiyatlı davranılır ve sonuç belirsiz sayılır.
 - Kapanışta worker yeni iş almaz, süren istekleri bitirir, göndermediklerini kuyruğa bırakır.
 
 ### 6.6 Kanıt
 
-Bu bölümün çekirdek SQL'i 24 Aralık 2026'da atılacak bir prototiple PostgreSQL 16 üzerinde üç kez denendi: 3 worker, 1350 alıcı, 8 eşzamanlı onay, 429, 503, kopan yanıt ve yanıttan sonra çöken worker'lar.
+Bu bölümün çekirdek SQL'i ve HTTP davranışı 25 Aralık 2026'da atılacak bir prototiple PostgreSQL 18.7 üzerinde denendi: 3 worker, 1348 alıcı, 8 eşzamanlı onay, 429, 503, kopan yanıt ve yanıttan sonra çöken worker'lar. Aşağıdaki sonuçlar düzeltilmiş sürümün iki koşusundandır.
 
-| Ölçüm | Sonuç (üç koşuda) |
+| Ölçüm | Sonuç |
 | --- | --- |
 | Başarılı olan onay | 1 (diğer 7'si "zaten onaylı") |
+| Önizlemeden sonra izin verip kitleye giren kişi | 0 |
 | Aynı mesajı iki kez alan kişi | 0 |
 | İzinsiz gönderim | 0 |
-| Kabul edilip yanıtı kaybolan mesaj | 99, 109, 117; hepsi tek mesaj olarak kapandı |
-| 1 saniyedeki en yüksek çıkış / varış | 91 / 100 |
+| 429 molası sırasında çıkan istek | 0 (10 ve 15 molada) |
+| 1 saniyedeki en yüksek çıkış / varış | 91 / 91 |
 
-Varışın 100'e dayanması, 90'lık varsayılanın neden gerektiğini gösterir. Prototip repoda değildir; aynı senaryolar `make test` içinde kalıcı test olarak yazılacak.
+**Denemenin yakaladığı hata:** İlk sürümde varış saniyede 104'e çıktı. Neden, Go HTTP istemcisinin `Idempotency-Key` taşıyan isteği bağlantı kopunca hız sınırına sormadan kendiliğinden tekrarlamasıydı. Çözüm bölüm 6.4'tedir.
+
+Prototip repoda değildir; aynı senaryolar `make test` içinde kalıcı test olarak yazılacak.
 
 ### 6.7 Zamanlanmış gönderim
 
@@ -360,8 +374,8 @@ Bağımlılık içeriye doğrudur: `adapter` → `application` → `domain`. Yen
 | Süreçler | API ve worker ayrı, tek modül | Worker'lar çoğaltılabilir; uzun gönderim API'yi etkilemez | Tek süreç: eşzamanlılık gösterilemez. Mikroservis: gereksiz | Kesin |
 | Canlı takip | SSE | Akış tek yönlü, yeniden bağlanma hazır | WebSocket: çift yön gerekmiyor | Kesin |
 | Segment biçimi | Kapalı listeden düz koşullar | Doğrulanabilir, SQL üretmez | LLM'in SQL yazması: case yasaklıyor | Kesin |
-| LLM modeli | Config'ten, varsayılan `claude-opus-5-6` | Kural çıkarma doğruluğu öncelikli; eval ile daha ucuzu denenebilir | Modeli koda yazmak | Kesin |
-| Kitle zamanı | Onay anında yeniden hesaplanır | Güncel izin ve veri kullanılır; sayı önizlemeden biraz farklı olabilir ve sonuçta gösterilir | Önizleme anını dondurmak: eski izinle çalışır | Kesin |
+| LLM modeli | Config'ten, varsayılan `claude-haiku-5-5` | Ucuz ve hızlı; eval yetmezse config'ten değişir | Opus 5.6, Sonnet 5.6: daha pahalı ve yavaş | Onaylandı |
+| Kitle zamanı | Önizlemede kaydedilir, onayda yalnızca daralır | Pazarlamacının görmediği kişi eklenmez, uygunluğu biten kişi çıkar | Onayda baştan hesaplamak: görülmeyen kişi girer. Aynen dondurmak: arada satın alan kişi kalır | Onaylandı |
 
 **Kütüphaneler (onaylandı):** Go'da `pgx`, `goose`, `anthropic-sdk-go`, Prometheus istemcisi; HTTP için standart kütüphane. Frontend'de Vue 3, Vite, Vue Router, Vitest, Playwright.
 
@@ -378,7 +392,7 @@ Bu tasarım birkaç bin alıcı ve saniyede 200 mesaj içindir. Büyürse sıray
 
 - **Giriş ve yetki yok.** Case istemiyor; portlar yalnızca `127.0.0.1` üzerinde açılır. Gerçek üründe onaylayan kişi kaydedilmelidir.
 - **SMS parçaları:** `ş`, `ğ`, `ı` gibi harfler gerçek operatörde mesajı UCS-2'ye çevirir ve tek SMS 70 karaktere iner. Case 160 karakter dediği için kural 160'tır.
-- **Claude Opus 5.6** için Anthropic 30 gün veri saklama şartı koyar. Claude'a kullanıcı verisi gitmediği için kabul edilir; gerçek müşteride brief'in kendisi ayrıca değerlendirilmelidir.
+- **Model değişirse** parametreleri, fiyatı ve Anthropic'in veri saklama şartı yeniden kontrol edilir. Örneğin Opus 5.6, 30 günlük veri saklama ister.
 - **Bonuslar:** Zamanlanmış gönderim çekirdek akış bitince yapılır. A/B varyantları ve dile göre içerik kapsam dışıdır.
 - **Başlamış gönderim durdurulamaz;** iptal yalnızca zamanı gelmemiş kampanyada vardır. Başladıktan sonra yalnızca izin çekme gönderimi engeller.
 - **Seed yaşlanır:** Volume haftalarca durursa "son 30 gün" kitlesi küçülür. `docker compose down -v` ile yenilenir.
