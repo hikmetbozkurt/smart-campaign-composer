@@ -1,0 +1,394 @@
+# Sistem Mimarisi
+
+**Durum:** Kesinleşti (25 Aralık 2026). Henüz kod yok; bu dosya hedef mimariyi anlatır. Admin'in onayladığı kararlar `DECISIONS.md` dosyasındadır.
+
+**Kaynaklar:** `docs/case.md` ve Admin'in 24 Aralık 2026'da ilettiği değerlendirme kriterleri.
+
+**Ayrıntılar:** AI katmanı `docs/llm-design.md`, API sözleşmesi `docs/api.md`.
+
+## 1. Özet
+
+Pazarlamacı brief yazar. Claude, JSON olarak bir segment kuralı ve mesaj içeriği önerir. Backend ikisini de doğrular, insan onaylar, worker'lar mesajları PostgreSQL'deki kuyruktan mock provider'a gönderir, dashboard durumu canlı gösterir.
+
+Tasarımın dayandığı dört ilke:
+
+1. **LLM yalnızca öneri üretir.** Veritabanına, kullanıcı verisine veya gönderime erişimi yoktur.
+2. **Kural backend'dedir.** Onay, izin, limit ve tek gönderim arayüze bırakılmaz.
+3. **Tek doğruluk kaynağı PostgreSQL'dir.** Kampanya, kuyruk ve hız sınırı aynı veritabanında, aynı transaction'larla yönetilir.
+4. **Sonucu bilinmeyen gönderim ayrı bir durumdur.** "Başarısız" diye gösterilmez.
+
+## 2. Servisler
+
+```mermaid
+flowchart LR
+  browser[Tarayıcı] --> web[web: nginx + Vue]
+  web -->|/api, SSE| api[api: Go]
+  api -->|LLM arayüzü| llm[Claude API veya mock LLM]
+  api --> db[(PostgreSQL)]
+  worker[worker x2: Go] --> db
+  worker -->|HTTP + Idempotency-Key| provider[mockprovider: Go]
+  provider --> pdb[(mock_provider şeması)]
+  setup[setup: migration + seed] --> db
+```
+
+| Servis | Sorumluluk | Yapmadığı |
+| --- | --- | --- |
+| `web` | Vue dosyalarını sunar, `/api` isteklerini iletir (tek origin, CORS yok) | İş kuralı |
+| `api` | Kampanya, LLM üretimi, doğrulama, önizleme, onay, canlı durum | Mesaj göndermez |
+| `worker` | Kuyruktan alır, hız sınırına uyar, gönderir, tekrar dener | HTTP API sunmaz (yalnızca health ve metrics) |
+| `mockprovider` | Gerçek provider'ı taklit eder: hata, gecikme, 429, kopan bağlantı | Uygulama tablolarına erişmez |
+| `setup` | Migration ve seed'i bir kez çalıştırır, sonra kapanır | Sürekli çalışmaz |
+| `postgres` | Kalıcı veri, kuyruk, hız sınırı | |
+
+`api`, `worker`, `mockprovider` ve `setup` aynı Go modülündedir, ayrı komutlardır. Mock LLM ayrı servis değildir; `api` içindeki LLM arayüzünün ikinci implementasyonudur.
+
+## 3. Kullanıcı akışı
+
+1. **Brief:** `api` kampanyayı kaydeder.
+2. **Kitle:** LLM segment kuralı üretir. Backend doğrular, parametreli SQL'e çevirir, kanal başına kişi sayısını döner.
+3. **İçerik:** LLM çıktısı ekrana akar. Akış bitince tam JSON doğrulanır; doğrulanana kadar onay düğmesi kapalıdır.
+4. **Önizleme ve düzenleme:** Pazarlamacı metni gerçek alıcı örnekleriyle görür ve düzenler. Her kayıtta metin bütün uygun alıcılar için yeniden doğrulanır (bölüm 4.3).
+5. **Onay:** Pazarlamacı hemen gönderir veya tarih seçer. Tek transaction'da kampanya onaylanır ve alıcı başına gönderim satırları oluşur.
+6. **Gönderim ve takip:** Worker'lar gönderir, dashboard SSE ile saniyede bir güncel sayıları alır.
+
+Kitle ve içerik ayrı isteklerdir ama arayüz ikisini tek tıkla art arda çalıştırır. Böylece biri başarısız olursa yalnızca o yeniden denenir. Brief ekranında hazır örnek brief'ler bulunur.
+
+**Segment yanlışsa** pazarlamacı koşulun değerini (gün, şehir gibi) değiştirir veya koşulu siler; Claude yeniden çağrılmaz. Yeni koşul için brief'i değiştirip yeniden üretir. Değişen kural aynı backend doğrulamasından geçer, kitle sayısı ve limit raporu yeniden hesaplanır. Son koşul silinemez; kural yanlışlıkla "herkes" olamaz.
+
+**Kanal seçimi:** SMS ve email açık gelir. Pazarlamacı onaydan önce birini kapatabilir, en az biri açık kalmalıdır. Kapalı kanal için limit kontrolü yapılmaz ve gönderim satırı oluşmaz.
+
+## 4. AI katmanı
+
+Mimariyi bağlayan kararlar burada; prompt ve JSON şema `docs/llm-design.md` içindedir.
+
+### 4.1 Segment kuralı
+
+Claude SQL değil, kapalı bir listeden seçilmiş koşullar üretir. Örnek brief'in karşılığı:
+
+```json
+{
+  "outcome": "segment",
+  "conditions": [
+    { "field": "city", "operator": "in", "values": ["İstanbul"] },
+    {
+      "event": "cartAdded",
+      "operator": "latestWithoutSubsequentEvent",
+      "subsequentEvent": "purchase",
+      "days": 30
+    }
+  ],
+  "unsupportedRequests": []
+}
+```
+
+- **Koşullar VE ile bağlanır.** "İstanbul veya Ankara" `in` ile ifade edilir. Farklı alanlar arasında VEYA desteklenmez; Claude bunu `unsupportedRequests` içinde bildirir, arayüz gösterir. Neden: Claude'un yapılandırılmış çıktısı özyinelemeli şema desteklemiyor ve düz liste daha kolay doğrulanıyor.
+- **Sınır:** En fazla 10 koşul.
+- **Alanlar:** şehir, son sepete ekleme, son satın alma, satın alma sayısı, toplam harcama, kayıt tarihi.
+- **`notWithinDays`** hiç satın almamış kişiyi de kapsar.
+- **`outcome`** üç değer alır: `segment`, `allUsers`, `needsClarification`. Boş koşul listesi "herkes" sayılmaz, reddedilir. `allUsers` arayüzde belirgin uyarı çıkarır.
+- **Kuralın okunur açıklamasını backend üretir**, Claude değil. Böylece insan, gerçekten çalışacak kuralı görür.
+
+#### Terk edilmiş sepet
+
+`latestWithoutSubsequentEvent` önceden tanımlı bir operatördür. Kişinin **en son** sepete eklemesi verilen gün aralığındaysa ve ondan sonra satın alması yoksa kişi kitleye girer.
+
+| Senaryo | Dahil |
+| --- | --- |
+| 20 gün önce satın alma, 5 gün önce sepete ekleme | Evet |
+| 5 gün önce sepete ekleme, 2 gün önce satın alma | Hayır |
+| 10 gün önce sepete ekleme, 8 gün önce satın alma, 3 gün önce tekrar sepete ekleme | Evet |
+| 31 gün önce sepete ekleme, satın alma yok | Hayır |
+| Hiç sepete ekleme yok | Hayır |
+
+- **Sıra:** `(occurred_at, id)`. İki event aynı andaysa artan `id` belirler, sonuç her zaman aynıdır.
+- **Satın alma:** Herhangi bir ürün sayılır; sepetteki ürünle eşleştirme yapılmaz.
+- Bu beş senaryo ve eşit zaman durumu hem entegrasyon testine hem eval setine girer. Sorgu bu senaryolarla PostgreSQL 16 üzerinde denendi, sonuçlar tabloyla aynı.
+
+### 4.2 Doğrulama zinciri
+
+| Adım | Kontrol | Başarısızsa |
+| --- | --- | --- |
+| 1 | `stop_reason` (ret, kesilme, şemaya uymama) | Çıktı atılır |
+| 2 | JSON şeması, bilinmeyen alan yok | Hata Claude'a geri verilir, en fazla 2 tekrar |
+| 3 | Alan ve operatör uyumu, gün aralığı, şehir listesi | Aynı |
+| 4 | İçerik: alanlar dolu, yalnızca izinli değişkenler | Aynı |
+| 5 | İçerik: karakter limiti, bütün uygun alıcılar için | **Tekrar üretilmez.** Metin gösterilir, onay kilitlenir (4.3) |
+| 6 | 1-4. adımlarda tekrar hakkı bitti | Açık hata; kampanya taslak kalır, içerik elle de yazılabilir |
+
+Claude API uzunluk sınırını şemada uygulamıyor, bu yüzden 5. adım backend'de zorunlu. Aşımı baştan azaltmak için prompt'a her değişkenin kitledeki en uzun karakter sayısı verilir; isimlerin kendisi verilmez.
+
+### 4.3 Karakter limiti ve onay kilidi
+
+Bir tek uygun alıcıda bile kişiselleştirme sonrası limit aşılırsa kampanya onaylanamaz.
+
+```text
+⚠ Kampanya onaylanamıyor
+
+SMS                          Email konusu
+Kontrol edilen alıcı   850   Kontrol edilen alıcı  1.020
+Limiti aşan alıcı       12   Limiti aşan alıcı         3
+En uzun mesaj    174 / 160   En uzun konu        84 / 80
+Kısaltılması gereken    14   Kısaltılması gereken      4
+
+[İçeriği Düzenle]            [Onayla ve Gönder 🔒]
+```
+
+- Metin otomatik kısaltılmaz, alıcı otomatik dışlanmaz, Claude kendiliğinden yeniden yazmaz. Kararı pazarlamacı verir.
+- Rapor üretimden sonra, her düzenlemede ve onayda aynı backend koduyla hesaplanır.
+- Onay isteği arayüz atlanarak gelse de reddedilir (422 ve aynı rapor). Hiçbir gönderim satırı oluşmaz.
+- "Uygun alıcı", segmente uyan ve o kanalda izni olan kişidir. "Karakter" Unicode karakteridir; `ş` bir karakter sayılır.
+
+### 4.4 Onayı engellemeyen uyarılar
+
+Bunlar kesin hata değil, insanın bakması gereken işaretlerdir. Onay düğmesinin yanında görünür, onayı kilitlemez.
+
+| Uyarı | Ne zaman |
+| --- | --- |
+| Benzer kampanya | Son 24 saatte (config) aynı kural ve aynı metinle onaylanmış, iptal edilmemiş başka kampanya varsa |
+| Brief'te olmayan sayı | Metinde, brief'te geçmeyen bir sayı varsa (örneğin %30 yerine %50) |
+| Brief'te olmayan link | Metinde, brief'te geçmeyen bir link varsa |
+
+- **Benzer kampanya** için onayda kuralın ve açık kanallardaki metnin parmak izi saklanır. Biraz değişmiş metin farklı sayılır. Neden engel değil: aynı kampanyayı bilerek yeniden göndermek geçerli bir istektir.
+- **Sayı kontrolü** yaklaşıktır. Brief'te "yüzde otuz" yazıp metinde "%30" geçerse boşuna uyarır; brief'teki "30 gün" yüzünden yanlış bir "%30"u kaçırabilir. Bu yüzden engellemez.
+
+### 4.5 Stream ve yapılandırılmış çıktı birlikte
+
+Claude tek bir JSON üretir (`smsBody`, `emailSubject`, `emailBody`). Backend gelen parçalardan alan metnini ayıklayıp ekrana iletir, sonunda tam JSON'u doğrular. Şema veya değişken hatasında arayüze "yeniden üretiliyor" event'i gider ve metin temizlenir. Limit aşımında metin ekranda kalır, onay kilitlenir.
+
+**Elenen:** Her alan için ayrı düz metin çağrısı. Akış kolaylaşır ama JSON şartı bozulur ve üç çağrı gerekir.
+
+### 4.6 Prompt injection
+
+Brief güvenilmeyen girdidir. Prompt'ta veri olarak ayrılır, ama güvenlik buna dayanmaz. Asıl sınırlar:
+
+- Claude'a araç, veritabanı erişimi, secret veya kullanıcı verisi verilmez. Yalnızca brief, alan listesi ve şehir listesi gider.
+- Çıktı kapalı şemaya ve izinli listeye uymak zorundadır; değerler SQL'e parametre olarak girer.
+- İzin filtresini kural değil backend ekler. Kuralda izin alanı yoktur, dolayısıyla brief bunu kapatamaz.
+- İçerik arayüzde düz metin basılır, email de düz metindir.
+- Brief en fazla 1.000 karakterdir.
+
+**Kalan risk:** Brief, yanlış bir kitle veya uygunsuz metin ürettirebilir. Bunu insan onayı yakalar.
+
+### 4.7 Token maliyeti
+
+- Müşteri verisi prompt'a girmez; büyük veritabanı token sayısını artırmaz.
+- Elle düzeltme, limit aşımı ve onay Claude çağırmaz.
+- Aynı brief yeniden gelirse kayıtlı ve doğrulanmış cevap kullanılır. Eşleşme birebirdir; benzer brief'ler farklı kitle isteyebilir. Pazarlamacı "yeniden üret" derse kayıt atlanır.
+- Model ve effort config'tedir; daha ucuzu ancak eval sonucuna bakılarak seçilir.
+
+### 4.8 Mock LLM ve eval
+
+- **Seçim:** `ANTHROPIC_API_KEY` boşsa mock LLM, doluysa Claude kullanılır. Hangisinin çalıştığı arayüzde yazar.
+- **Mock LLM** brief'ten şehir, gün, indirim gibi bilgileri basit kurallarla çıkarır ve ham JSON parçaları döner. Böylece ayıklama ve doğrulama kodu testte de gerçekten çalışır.
+- **Claude istemcisi** sahte bir HTTP sunucusuna karşı test edilir (stream, 429, ret, kopma).
+- **Eval seti:** Yaklaşık 20 brief ve beklenen sonuç; belirsiz ve injection içeren örnekler dahil. Kural, JSON metniyle değil sabit seed üzerinde seçtiği kişilerle karşılaştırılır; aynı kitle farklı yazılabilir. Birebir eşleşme başarı sayılır, fark varsa precision ve recall raporlanır. İçerikte limit, değişken ve indirim oranı kontrol edilir.
+- **Dürüstlük notu:** Eval mock ile çalışınca yalnızca düzeneği doğrular. Claude'un doğruluğu ancak gerçek key ile ölçülür; yapılırsa çıktısı repoya eklenir.
+
+## 5. Veri modeli
+
+| Tablo | Önemli alanlar | Kısıt |
+| --- | --- | --- |
+| `users` | ad, soyad, email, telefon, şehir, kayıt tarihi | email ve telefon unique |
+| `channel_consents` | kullanıcı, kanal, izin var mı, değişim zamanı | PK (kullanıcı, kanal) |
+| `user_events` | artan `id`, kullanıcı, tür (sepete ekleme, satın alma), tutar, zaman | |
+| `campaigns` | brief, `version`, segment kuralı (JSONB), içerik, açık kanallar, parmak izi, `approved_at`, `scheduled_at` | en az bir açık kanal |
+| `deliveries` | kampanya, kullanıcı, kanal, adres ve metin (dondurulmuş), durum, `next_attempt_at`, lease bilgisi | **unique (kampanya, kullanıcı, kanal)** |
+| `delivery_attempts` | gönderim, deneme no, sonuç, HTTP kodu, `Retry-After`, süre | unique (gönderim, deneme no) |
+| `channel_limits` | kanal, `next_slot_at`, `paused_until` | PK (kanal) |
+| `llm_responses` | anahtar (hash), doğrulanmış cevap, oluşma zamanı | PK (anahtar) |
+
+`deliveries` hem kuyruk hem durum kaydıdır. Bekleyen satırlar için kısmi index kullanılır.
+
+**Segment index'leri:** `user_events (user_id, event_type, occurred_at DESC, id DESC)` ve `users (city)`. 500 bin kullanıcı ve 2 milyon event ile PostgreSQL 16'da denendi: terk edilmiş sepet sorgusu index'siz 15 saniyede bitmedi, index'lerle yaklaşık 60 ms sürdü.
+
+**Kampanya durumu:** Yalnızca `draft`, `approved` ve `cancelled` saklanır. "Zamanlandı", `scheduled_at` gelecekteyse; "gönderiliyor" ve "tamamlandı", açık gönderim kalıp kalmadığından hesaplanır; iki kayıt birbiriyle çelişemez.
+
+**Gönderim durumu:**
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued
+  queued --> sending: worker aldı
+  sending --> queued: geçici hata, tekrar denenecek
+  sending --> sent: provider kabul etti
+  sending --> failed: kalıcı hata veya hak bitti
+  sending --> skipped: izin geri çekildi
+  queued --> skipped: zamanlanmış kampanya iptal edildi
+  sending --> unknown: sonuç öğrenilemedi
+```
+
+## 6. Güvenilirlik
+
+### 6.1 Onay
+
+`api` kampanya satırını kilitler, sürümü kontrol eder, kitleyi o an yeniden hesaplar, metinleri kişiselleştirir ve bütün gönderim satırlarını aynı transaction'da yazar.
+
+- Aynı onay ikinci kez gelirse mevcut sonuç döner, yeni satır oluşmaz.
+- İçerik başka sekmede değiştiyse sürüm uyuşmaz, 409 döner.
+- Yarım kalmış onay olamaz: ya hepsi kuyruktadır ya hiçbiri.
+- Kitle boşsa veya bir alıcıda limit aşılıyorsa onay reddedilir (bölüm 4.3).
+
+### 6.2 Tek gönderim
+
+Üç katman birlikte çalışır:
+
+1. **Veritabanı:** Unique kısıt, aynı kişi ve kanal için ikinci satırı engeller.
+2. **Worker:** `FOR UPDATE SKIP LOCKED` ile iki worker aynı satırı alamaz. Her alışta süreli lease ve yeni bir token verilir; eski token ile sonuç yazılamaz. Worker çökerse lease dolunca iş devralınır.
+3. **Provider:** Gönderim id'si `Idempotency-Key` olarak gider ve her denemede aynıdır.
+
+**Provider kabul etti ama yanıt kayboldu:** Worker bunu "sonuç belirsiz" sayar ve aynı key ile tekrar dener. Provider mesajı yeniden göndermez, ilk yanıtı döner. Haklar bitene kadar yanıt alınamazsa durum `unknown` olur.
+
+**Sınır:** Bu garanti provider'ın idempotency desteğine dayanır. Desteklemeyen bir provider'da ağ üzerinden kesin tek gönderim mümkün değildir; orada belirsiz sonuçta tekrar denememek, mükerrer yerine eksik gönderimi seçmek gerekir.
+
+### 6.3 İzin
+
+İzin iki kez kontrol edilir: onayda kitle oluşurken ve her denemeden hemen önce, hız sınırı beklemesi bittikten sonra.
+
+- Onaydan sonra izin çekilirse gönderim `skipped` olur, nedeni kaydedilir.
+- Önceki deneme belirsizse yeniden gönderilmez, durum `unknown` kalır; mesaj gitmiş olabilir.
+- HTTP isteği çıktıktan sonra çekilen izin o mesajı durduramaz. Bu milisaniyelik pencere kabul edilir.
+
+### 6.4 Hız sınırı
+
+Kanal başına tek satır (`channel_limits`), bütün worker'lar için sıradaki gönderim zamanını tutar. Worker aldığı iş kadar ardışık slot ayırır ve her mesajı kendi slotunda yollar. Worker sayısı artınca toplam hız değişmez.
+
+- **Varsayılan hız saniyede 90.** Slotlar tam 100'e ayarlanırsa ağ gecikmesi mesajları sıkıştırıp sınırı aşabilir. 100 ms'den fazla geciken slot kullanılmaz, yenisi alınır.
+- SMS ve email ayrı sınıra ve ayrı worker havuzuna sahiptir; biri durursa diğeri devam eder.
+- Mock provider da 100'ü bağımsız uygular ve aşımda 429 döner.
+
+### 6.5 Hata ve retry
+
+| Yanıt | Anlamı | Davranış |
+| --- | --- | --- |
+| 2xx | Kabul edildi | `sent` |
+| 429 | Kabul edilmedi, hız aşıldı | Bütün kanal `Retry-After` kadar durur; deneme hakkı harcanmaz |
+| 5xx, timeout, kopma | Sonuç belirsiz | Aynı key ile, artan bekleme ve jitter; en fazla 5 deneme |
+| 409 | Aynı key hâlâ işleniyor | Aynı key ile kısa bekleme sonrası tekrar |
+| Diğer 4xx | Kalıcı hata | `failed`, tekrar yok |
+
+- **`Retry-After`** saniye veya HTTP tarihi olabilir. Tarih, yanıttaki `Date` header'ına göre hesaplanır; saat farkı sonucu bozmaz. Eksik, geçersiz veya geçmişteyse normal bekleme uygulanır.
+- Bekleme hiçbir zaman `Retry-After` değerinden kısa olmaz. Her gönderimin bir son tarihi vardır (varsayılan 1 saat); süre buna sığmıyorsa erken denemek yerine gönderim sonlandırılır.
+- Haklar veya süre bittiğinde, herhangi bir denemenin sonucu belirsiz kaldıysa durum `failed` değil `unknown` olur.
+- Kapanışta worker yeni iş almaz, süren istekleri bitirir, göndermediklerini kuyruğa bırakır.
+
+### 6.6 Kanıt
+
+Bu bölümün çekirdek SQL'i 24 Aralık 2026'da atılacak bir prototiple PostgreSQL 16 üzerinde üç kez denendi: 3 worker, 1350 alıcı, 8 eşzamanlı onay, 429, 503, kopan yanıt ve yanıttan sonra çöken worker'lar.
+
+| Ölçüm | Sonuç (üç koşuda) |
+| --- | --- |
+| Başarılı olan onay | 1 (diğer 7'si "zaten onaylı") |
+| Aynı mesajı iki kez alan kişi | 0 |
+| İzinsiz gönderim | 0 |
+| Kabul edilip yanıtı kaybolan mesaj | 99, 109, 117; hepsi tek mesaj olarak kapandı |
+| 1 saniyedeki en yüksek çıkış / varış | 91 / 100 |
+
+Varışın 100'e dayanması, 90'lık varsayılanın neden gerektiğini gösterir. Prototip repoda değildir; aynı senaryolar `make test` içinde kalıcı test olarak yazılacak.
+
+### 6.7 Zamanlanmış gönderim
+
+Ayrı bir zamanlayıcı yoktur. Onayda oluşan satırların `next_attempt_at` değeri seçilen zamandır; worker'lar o ana kadar satırları görmez.
+
+- **Kitle ve metin onay anında dondurulur.** İnsan ne onayladıysa o gider, limit raporu da geçerli kalır. İzin yine her denemeden hemen önce kontrol edilir.
+- **Bedeli:** Onay ile gönderim arasında satın alma yapan kişi mesajı yine alır.
+- **İptal:** Gönderim zamanı gelene kadar mümkündür ve geri alınmaz. Bekleyen satırlar tek transaction'da `skipped` olur, nedeni kaydedilir. Zaman geçtiyse 409 döner.
+- **Zaman:** UTC saklanır, arayüz tarayıcının saat diliminde gösterir. Karşılaştırmada veritabanı saati kullanılır. Geçmiş tarih ve 30 günden ilerisi reddedilir.
+- Bölüm 6.5'teki 1 saatlik son tarih, onaydan değil gönderim zamanından başlar.
+
+## 7. Canlı takip ve gözlem
+
+- **SSE:** `api` saniyede bir kampanyanın durum sayılarını ve kanal hızını tam olarak yollar. İzin nedeniyle atlananlar ayrı gösterilir. Bağlantı kopunca tarayıcı kendisi bağlanır ve ilk event ile günceldir; kaçan event sorunu yoktur.
+- **İçerik üretimi** `POST` yanıtı olarak akar. `EventSource` kullanılmaz, çünkü otomatik yeniden bağlanma LLM'i tekrar çağırırdı.
+- **`/healthz`** süreç ayakta mı, **`/readyz`** veritabanına erişiyor mu. LLM erişilemezse servis hazır sayılmaya devam eder; gönderim ondan bağımsızdır.
+- Üç adres de `api` portunda açıktır (`127.0.0.1`). Worker'ların kendi adresleri yalnızca compose ağı içindedir.
+- **`/metrics`** (Prometheus): gönderim sonucu, retry, 429, kuyruk derinliği, en eski bekleyen iş, provider ve LLM süresi, LLM doğrulama hatası, token sayısı.
+- Loglar yapılandırılmıştır; email, telefon, key ve mesaj metni içermez.
+
+## 8. Klasör yapısı
+
+```text
+backend/
+  cmd/            api, worker, mockprovider, setup
+  internal/
+    domain/       campaign, segment, content, delivery (saf kurallar)
+    application/  kullanım senaryoları ve ihtiyaç duydukları interface'ler
+    adapter/      postgres, claude, mockllm, provider, http
+    platform/     config, log, metrics
+  migrations/
+  prompts/
+frontend/
+  src/            views, components, composables, services
+evals/            brief'ler ve beklenen sonuçlar
+e2e/              Playwright testleri
+ai-sessions/      AI oturumlarının ham kayıtları
+compose.yaml, compose.test.yaml, Makefile
+```
+
+Bağımlılık içeriye doğrudur: `adapter` → `application` → `domain`. Yeni kanal, yeni bir kanal tanımı ve gönderici adaptörüdür.
+
+## 9. Kurulum ve test
+
+- **`.env` gerekmez.** Compose, `${ANTHROPIC_API_KEY:-}` ile varsa `.env` değerini alır, yoksa boş geçer. Diğer ayarların varsayılanı compose dosyasındadır.
+- **Sıra:** `postgres` sağlıklı, sonra `setup` biter, sonra diğerleri başlar.
+- **Seed:** 5.000 kullanıcı, sabit rastgelelik tohumu, tarihler kurulum gününe göre. Örnek brief her temiz kurulumda dolu bir kitle bulur.
+- **Mock provider hataları** normalde rastgeledir; testte istenen hata (örneğin "kabul et, sonra bağlantıyı kes") tek tek seçilir.
+- **CI:** GitHub Actions her push'ta `make test` çalıştırır.
+- **`make test`** her şeyi container içinde çalıştırır. Ana makinede yalnızca Docker ve `make` gerekir. İlk image derlemesi internet ister, testlerin kendisi istemez.
+
+| Test katmanı | Kapsam |
+| --- | --- |
+| Birim | Segment doğrulama, limitler, `Retry-After`, durum geçişleri |
+| Entegrasyon (gerçek PostgreSQL) | Sepet senaryoları, limit kilidi, çift onay, birden fazla worker, hız sınırı, izin çekme, kaybolan yanıt, worker çökmesi, zamanlama ve iptal |
+| Frontend | Composable'lar, akış ve hata durumları |
+| Uçtan uca | Brief'ten tamamlanan gönderime, mock LLM ve mock provider ile |
+
+## 10. Kararlar
+
+**Kesin** satırlarda tek makul seçenek gördüm; itiraz yoksa böyle ilerler. **Onaylandı** satırlarının ayrıntısı `DECISIONS.md` dosyasındadır.
+
+| Karar | Seçim | Neden | Elenen | Durum |
+| --- | --- | --- | --- | --- |
+| Veritabanı | PostgreSQL 18 | Transaction, unique kısıt, satır kilidi, JSONB | MySQL: ek kazancı yok | Onaylandı |
+| Kuyruk ve hız sınırı | PostgreSQL tabloları | Onay ve kuyruğa yazma tek transaction; hedef hız düşük | Redis, RabbitMQ: iki sistem arasında tutarlılık sorunu. River: gönderim durumu, lease ve limit yine bize kalır | Onaylandı |
+| SMS 160 | İsim yerine konduktan sonra, en uzun alıcıya göre | Alıcının gördüğü metin sınırı aşmaz | Şablonu saymak: gerçek mesaj 160'ı geçebilir | Onaylandı |
+| Terk edilmiş sepet | Son sepete eklemeden sonra satın alma yok | Yeniden sepete ekleyen eski müşteriyi de yakalar | "30 günde hiç satın alma yok": bu kişiyi kaçırır | Onaylandı |
+| Limit aşımı | Onay kilitlenir, otomatik düzeltme yok | Gidecek metne insan karar verir | Otomatik kısaltma, alıcı dışlama, Claude'a yeniden yazdırma | Onaylandı |
+| Segment düzeltme | Koşulun değerini değiştirme ve koşulu silme | Yanlış gün veya şehir, yeni AI çağrısı olmadan düzelir | Yalnızca brief: her düzeltme yeni üretim. Tam editör: daha çok arayüz ve test. Ham JSON: pazarlamacıya uygun değil | Onaylandı |
+| Kanal seçimi | İkisi de açık gelir, onaydan önce kapatılabilir | "Sadece SMS" isteyen brief karşılanır | Hep iki kanal: bu brief yanlış gönderilir | Onaylandı |
+| Bonus | CI ve zamanlanmış gönderim | CI temiz ortamda çalıştığını kanıtlar; kuyruk zamanlamayı zaten taşıyor | A/B ve dile göre içerik: çekirdekten zaman alır. Yalnızca CI: Admin zamanlamayı da istedi | Onaylandı |
+| Frontend dili | TypeScript | API ve event tipleri derlemede kontrol edilir | JavaScript: daha az kurulum | Onaylandı |
+| Süreçler | API ve worker ayrı, tek modül | Worker'lar çoğaltılabilir; uzun gönderim API'yi etkilemez | Tek süreç: eşzamanlılık gösterilemez. Mikroservis: gereksiz | Kesin |
+| Canlı takip | SSE | Akış tek yönlü, yeniden bağlanma hazır | WebSocket: çift yön gerekmiyor | Kesin |
+| Segment biçimi | Kapalı listeden düz koşullar | Doğrulanabilir, SQL üretmez | LLM'in SQL yazması: case yasaklıyor | Kesin |
+| LLM modeli | Config'ten, varsayılan `claude-opus-5-6` | Kural çıkarma doğruluğu öncelikli; eval ile daha ucuzu denenebilir | Modeli koda yazmak | Kesin |
+| Kitle zamanı | Onay anında yeniden hesaplanır | Güncel izin ve veri kullanılır; sayı önizlemeden biraz farklı olabilir ve sonuçta gösterilir | Önizleme anını dondurmak: eski izinle çalışır | Kesin |
+
+**Kütüphaneler (onaylandı):** Go'da `pgx`, `goose`, `anthropic-sdk-go`, Prometheus istemcisi; HTTP için standart kütüphane. Frontend'de Vue 3, Vite, Vue Router, Vitest, Playwright.
+
+## 11. Ölçek
+
+Bu tasarım birkaç bin alıcı ve saniyede 200 mesaj içindir. Büyürse sırayla değişecekler:
+
+1. **Çok müşteri:** Segment sorgusunu veritabanı index'lerle çalıştırır, Claude müşteri görmez. Şehir dışındaki koşullar yavaşlarsa onlara da index eklenir.
+2. **Büyük kitle:** Onay transaction'ı uzar. Satırlar parça parça, arka planda oluşturulur.
+3. **Canlı sayılar:** Her saniye sayım yerine artan sayaç tutulur.
+4. **Yüksek hız:** PostgreSQL kuyruğu darboğaz olursa mesaj kuyruğuna geçilir. Gönderim kaydı PostgreSQL'de kalır.
+
+## 12. Kapsam dışı ve bilinen sınırlar
+
+- **Giriş ve yetki yok.** Case istemiyor; portlar yalnızca `127.0.0.1` üzerinde açılır. Gerçek üründe onaylayan kişi kaydedilmelidir.
+- **SMS parçaları:** `ş`, `ğ`, `ı` gibi harfler gerçek operatörde mesajı UCS-2'ye çevirir ve tek SMS 70 karaktere iner. Case 160 karakter dediği için kural 160'tır.
+- **Claude Opus 5.6** için Anthropic 30 gün veri saklama şartı koyar. Claude'a kullanıcı verisi gitmediği için kabul edilir; gerçek müşteride brief'in kendisi ayrıca değerlendirilmelidir.
+- **Bonuslar:** Zamanlanmış gönderim çekirdek akış bitince yapılır. A/B varyantları ve dile göre içerik kapsam dışıdır.
+- **Başlamış gönderim durdurulamaz;** iptal yalnızca zamanı gelmemiş kampanyada vardır. Başladıktan sonra yalnızca izin çekme gönderimi engeller.
+- **Seed yaşlanır:** Volume haftalarca durursa "son 30 gün" kitlesi küçülür. `docker compose down -v` ile yenilenir.
+
+## 13. Case ile kriterler arasındaki farklar
+
+| Konu | `docs/case.md` | Kriterler | Çözüm |
+| --- | --- | --- | --- |
+| API key | `.env` dosyasından okunur | `.env` olmadan çalışır | İkisi de sağlanır (bölüm 9) |
+| Mock LLM | Testler için | Uygulamanın kendisi için de | Key yoksa uygulama mock ile açılır |
+| `ai-sessions/` | Export veya paylaşım linki | Ham kayıt | Ham dosya eklenir, yalnızca secret ve kişisel bilgi maskelenir |
+| `CLAUDE.md` | Geçmiyor | Komut ve mimari de içermeli | Kod oluşunca eklenir; çalışmayan komut yazılmaz |
+| Commit geçmişi | Geçmiyor | Küçük adımlar, yeniden yazılmamış | Her commit tek konuludur; geçmiş yeniden yazılmaz |

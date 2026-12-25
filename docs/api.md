@@ -1,0 +1,189 @@
+# API Sözleşmesi
+
+**Durum:** Tasarım. Henüz kod yok. Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister.
+
+## 1. Genel kurallar
+
+- Adresler `/api` ile başlar. Gövde JSON, alan adları camelCase, zamanlar UTC ve RFC 3339 biçimindedir.
+- **Sürüm:** Kampanyayı değiştiren her istek, gördüğü `version` değerini gönderir. Değer eskiyse 409 `versionConflict` döner. Brief, kural, içerik veya kanal değişince `version` artar; onay ve iptal artırmaz.
+- Onaylanan veya iptal edilen kampanya değiştirilemez: 409 `campaignNotEditable`.
+- Bilinmeyen alan içeren istek 400 alır.
+- Giriş ve yetki yoktur (mimari bölüm 12).
+
+## 2. Endpoint'ler
+
+| Yöntem ve adres | Gövde | Yanıt |
+| --- | --- | --- |
+| `GET /api/system` | | `{ llmMode, llmModel }`; `llmMode`: `mock` veya `claude` |
+| `POST /api/campaigns` | `{ brief }` | 201, kampanya |
+| `GET /api/campaigns` | | Kampanya özetleri, en yeni önce |
+| `GET /api/campaigns/{id}` | | Kampanya |
+| `PUT /api/campaigns/{id}/brief` | `{ version, brief }` | Kampanya; kural ve içerik temizlenir |
+| `POST /api/campaigns/{id}/segment` | `{ version }` | Kural üretir, kampanya döner. Kural zaten varsa kayıtlı cevap kullanılmaz |
+| `PATCH /api/campaigns/{id}/segment` | `{ version, conditions }` | Değer değiştirir veya koşul siler |
+| `POST /api/campaigns/{id}/content` | `{ version }` | İçerik üretir, **SSE akışı** |
+| `PUT /api/campaigns/{id}/content` | `{ version, smsBody, emailSubject, emailBody }` | Kampanya |
+| `PUT /api/campaigns/{id}/channels` | `{ version, channels }` | Kampanya; en az bir kanal |
+| `GET /api/campaigns/{id}/previews` | | En fazla 5 uygun alıcı için kişiselleştirilmiş metin |
+| `POST /api/campaigns/{id}/approval` | `{ version, scheduledAt }` | Kampanya; `scheduledAt` `null` ise hemen |
+| `POST /api/campaigns/{id}/cancellation` | | Zamanı gelmemiş kampanyayı iptal eder |
+| `GET /api/campaigns/{id}/events` | | Canlı durum, **SSE akışı** |
+| `GET /api/campaigns/{id}/deliveries` | `?status=&channel=&cursor=` | Gönderimler, sayfa başına 50 |
+| `PUT /api/users/{id}/consents/{channel}` | `{ isGranted }` | İzni değiştirir |
+
+`{channel}`: `sms` veya `email`.
+
+**Yalnızca servis içi:** `GET /healthz`, `GET /readyz`, `GET /metrics`. `api` ve `worker` ikisi de sunar, `/api` altında değildir.
+
+## 3. Kampanya
+
+```json
+{
+  "id": "0b0f6c1e-5f0e-4d57-9f0a-3f1f7f0f2a11",
+  "version": 4,
+  "status": "draft",
+  "brief": "Son 30 günde sepetine ürün ekleyip ...",
+  "segment": {
+    "outcome": "segment",
+    "conditions": [
+      { "id": "c1", "field": "city", "operator": "in", "values": ["İstanbul"] },
+      {
+        "id": "c2",
+        "event": "cartAdded",
+        "operator": "latestWithoutSubsequentEvent",
+        "subsequentEvent": "purchase",
+        "days": 30
+      }
+    ],
+    "description": "Şehir: İstanbul. Son 30 günde sepete ekledi, sonrasında satın almadı.",
+    "unsupportedRequests": [],
+    "clarificationQuestion": null
+  },
+  "audience": { "matched": 1140, "sms": 850, "email": 1020 },
+  "content": {
+    "smsBody": "Merhaba {{first_name}}, sepetin seni bekliyor. %50 indirimi kaçırma!",
+    "emailSubject": "{{first_name}}, sepetinde %30 indirim var",
+    "emailBody": "Merhaba {{first_name}}, ..."
+  },
+  "channels": ["sms", "email"],
+  "limitReport": {
+    "sms": { "limit": 160, "checked": 850, "exceeding": 12, "longest": 174, "excess": 14 },
+    "emailSubject": { "limit": 80, "checked": 1020, "exceeding": 3, "longest": 84, "excess": 4 }
+  },
+  "approvalBlockers": ["limitExceeded"],
+  "warnings": [
+    { "code": "numberNotInBrief", "field": "smsBody", "values": ["50"] }
+  ],
+  "createdAt": "2026-12-25T14:00:00Z",
+  "approvedAt": null,
+  "scheduledAt": null
+}
+```
+
+- **`status`:** `draft`, `scheduled`, `sending`, `completed`, `cancelled`. `draft` ve `cancelled` dışındakiler hesaplanır.
+- **`segment`, `audience`, `content`, `limitReport`** henüz yoksa `null` olur.
+- **`limitReport`** kapalı kanalı içermez. `excess`, en uzun metinden kısaltılması gereken karakterdir; aşım yoksa 0.
+- **`approvalBlockers`** boşsa onay düğmesi açılır. Değerler: `segmentMissing`, `clarificationNeeded`, `audienceEmpty`, `contentMissing`, `limitExceeded`.
+
+- **`warnings`** onayı engellemez, arayüz onay düğmesinin yanında gösterir:
+
+| `code` | Ek alanlar |
+| --- | --- |
+| `recentSimilarCampaign` | `campaignId`, `approvedAt` |
+| `numberNotInBrief` | `field`, `values` |
+| `linkNotInBrief` | `field`, `values` |
+
+Arayüz onay kararını kendisi hesaplamaz, `approvalBlockers` alanını kullanır. Backend aynı kontrolü onayda yeniden yapar.
+
+**Açık kanallardan birinin kitlesi boşsa** diğeri gönderilir. `audienceEmpty`, açık kanalların hepsi boşken oluşur.
+
+## 4. Koşul düzeltme
+
+`conditions`, kalması istenen koşulların tam listesidir. Listede olmayan koşul silinir.
+
+- Yalnızca `values`, `value` ve `days` değişebilir. Alan, event veya operatör değişirse 422 `conditionChangeNotAllowed`.
+- Bilinmeyen `id` veya boş liste 422 alır.
+
+## 5. Onay ve iptal
+
+| Durum | Yanıt |
+| --- | --- |
+| İlk geçerli onay | 200, kampanya |
+| Aynı `version` ile tekrar | 200, mevcut kampanya; yeni gönderim oluşmaz, ilk `scheduledAt` korunur |
+| Eski `version` | 409 `versionConflict` |
+| Engel var | 422 `approvalBlocked`, `details` içinde engeller ve limit raporu |
+| `scheduledAt` geçmişte veya 30 günden ileride | 422 `scheduleInvalid` |
+| İptal edilmiş kampanyayı onaylama | 409 `campaignNotEditable` |
+| İptal, gönderim zamanı geçtikten sonra | 409 `cancellationTooLate` |
+| Taslağı iptal | 409 `campaignNotScheduled` |
+| İptali tekrarlama | 200, mevcut kampanya |
+
+## 6. Akışlar
+
+### 6.1 İçerik üretimi
+
+`POST` yanıtı `text/event-stream` olarak gelir. Arayüz `fetch` ile okur, bağlantı koparsa otomatik yeniden denemez.
+
+| Event | Veri | Anlamı |
+| --- | --- | --- |
+| `delta` | `{ field, text }` | Alanın sonuna eklenecek metin |
+| `restarted` | `{ attempt }` | Çıktı geçersizdi; ekrandaki metni temizle |
+| `completed` | Kampanya | Kaydedildi; limit raporu içindedir |
+| `failed` | Hata (bölüm 7) | Üretim bitti, önceki içerik korunur |
+
+Her akış tam olarak bir `completed` veya `failed` ile biter. Hiçbiri gelmeden kapanan akış hata sayılır. Akış başlamadan oluşan hatalar normal HTTP hatasıdır.
+
+### 6.2 Canlı durum
+
+Tarayıcının `EventSource` arayüzüyle okunur. Bağlanınca ve sonra saniyede bir tam durum gelir:
+
+```text
+event: progress
+data: {"status":"sending","channels":{"sms":{"queued":410,"sending":12,"sent":420,"failed":1,"skipped":6,"unknown":1,"sentPerSecond":88,"pausedUntil":null}}}
+```
+
+`status` değeri `completed` veya `cancelled` olunca sunucu son event'i yollar ve akışı kapatır; arayüz de `EventSource` nesnesini kapatır, yoksa tarayıcı yeniden bağlanır.
+
+## 7. Hatalar
+
+```json
+{
+  "error": {
+    "code": "versionConflict",
+    "message": "Kampanya başka bir yerde değişti. Sayfayı yenile.",
+    "details": null
+  }
+}
+```
+
+`message` kullanıcıya gösterilebilir, iç ayrıntı içermez. Arayüz kararını `code` ile verir.
+
+| HTTP | `code` |
+| --- | --- |
+| 400 | `requestInvalid` |
+| 404 | `notFound` |
+| 409 | `versionConflict`, `campaignNotEditable`, `campaignNotScheduled`, `cancellationTooLate` |
+| 422 | `briefInvalid`, `conditionInvalid`, `conditionChangeNotAllowed`, `contentInvalid`, `channelsInvalid`, `approvalBlocked`, `scheduleInvalid`, `segmentRequired`, `llmRefused` |
+| 502 | `llmOutputInvalid`, `llmUnavailable` |
+| 500 | `internalError` |
+
+- `llmOutputInvalid`: 3 denemede geçerli çıktı alınamadı.
+- Elle düzenlenen içerik limiti aşsa da **kaydedilir** ve onay kilitlenir. `contentInvalid` yalnızca boş alan ve bilinmeyen değişken içindir.
+- Kural veya kitle yokken içerik istemek 422 `segmentRequired` döner.
+
+## 8. Mock provider
+
+Yalnızca `worker` çağırır, dışarıya açılmaz.
+
+`POST /messages`, header `Idempotency-Key: <gönderim id>`, gövde `{ channel, to, subject, body }`. SMS'te `subject` `null` olur.
+
+| Yanıt | Anlamı |
+| --- | --- |
+| 202 `{ providerMessageId }` | Kabul edildi. Aynı key tekrar gelirse aynı yanıt, yeni mesaj yok |
+| 409 | Aynı key şu an işleniyor |
+| 422 | Geçersiz mesaj veya aynı key farklı gövdeyle geldi |
+| 429 ve `Retry-After` | Hız aşıldı; saniye veya HTTP tarihi |
+| 503 | Geçici hata |
+| Yanıtsız kopma | Mesaj kabul edilmiş veya edilmemiş olabilir |
+
+Hata oranları config'ten gelir. Testler `POST /test/faults` ile sıradaki hatayı seçer, `GET /test/messages` ile kabul edilen mesajları okur. `/test` adresleri yalnızca test ortamında açıktır.

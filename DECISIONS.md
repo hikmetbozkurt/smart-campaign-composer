@@ -1,0 +1,167 @@
+# Kararlar
+
+Admin'in onayladığı önemli teknik kararlar. Mimarinin bütünü `docs/architecture.md` içindedir.
+
+## 1. Veritabanı, kuyruk ve hız sınırı: yalnızca PostgreSQL
+
+**Tarih:** 24 Aralık 2026
+
+**Karar:** Kampanya verisi, gönderim kuyruğu ve worker'ların ortak hız sınırı aynı PostgreSQL veritabanında durur. Ayrı bir kuyruk veya önbellek servisi yoktur.
+
+**Neden:**
+
+- Onay ve gönderim satırları tek transaction'da yazılır. "Onaylandı ama kuyruğa girmedi" durumu oluşamaz.
+- Unique kısıt ve satır kilidi, çift onayı ve iki worker'ın aynı işi almasını engeller.
+- Hedef, kanal başına saniyede 100 mesajdır. Bu yük için ikinci bir sistem gerekmez.
+
+**Değerlendirilen alternatifler:**
+
+- **PostgreSQL + Redis:** Daha yüksek hız kaldırır. Ancak iki sistem arasında tutarlılık için ek kod ve bir servis daha gerektirir.
+- **RabbitMQ:** Aynı tutarlılık sorununu taşır; gönderim durumu yine PostgreSQL'de tutulur.
+- **River (PostgreSQL üzerinde Go kuyruğu):** Kuyruğu hazır verir. Gönderim durumu, lease ve ortak hız sınırı yine bizim kodumuzda kalır.
+
+**Bedeli:** Çok yüksek hızda veritabanı darboğaz olur. O noktada kuyruk ayrı bir sisteme taşınır, gönderim kaydı PostgreSQL'de kalır.
+
+## 2. SMS 160 karakter: değişkenler yerine konduktan sonra sayılır
+
+**Tarih:** 24 Aralık 2026
+
+**Karar:** SMS uzunluğu, `{{first_name}}` gibi değişkenler gerçek değerle değiştirildikten sonra ve kitledeki en uzun sonuca göre ölçülür. Kontrol backend'de, içerik üretilirken, düzenlenirken ve onayda yapılır.
+
+**Neden:** Limit, alıcının gördüğü metin içindir. Böylece hiçbir alıcıya 160 karakteri aşan SMS gitmez.
+
+**Değerlendirilen alternatif:** Şablonu olduğu gibi saymak. Daha basittir, ama uzun isimlerde gerçek mesaj sınırı aşabilir.
+
+**Bedeli:** Kitledeki tek bir uzun isim, metne kalan yeri herkes için azaltır.
+
+## 3. Frontend dili: TypeScript
+
+**Tarih:** 24 Aralık 2026
+
+**Karar:** Vue uygulaması TypeScript ile yazılır.
+
+**Neden:** API yanıtlarının ve canlı event'lerin tipleri derlemede kontrol edilir; alan adı ve tip hataları tarayıcıya ulaşmadan görülür.
+
+**Değerlendirilen alternatif:** JavaScript. Daha az kurulum ister, ama bu hatalar ancak çalışırken ortaya çıkar.
+
+**Bedeli:** Tip tanımları yazılır ve derlemeye tip kontrolü adımı eklenir. Go ile ortak tip üretimi yoktur; tipler API sözleşmesiyle elle uyumlu tutulur.
+
+## 4. Terk edilmiş sepet: event sırasına göre belirlenir
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Kişi, son 30 gün içindeki en son sepete eklemesinden sonra satın alma yapmadıysa "sepeti terk etmiş" sayılır. Kural, önceden tanımlı `latestWithoutSubsequentEvent` operatörüyle ifade edilir. Aynı andaki event'lerde artan event `id` sırayı belirler.
+
+**Neden:** 20 gün önce alışveriş yapıp 5 gün önce yeniden sepete ürün ekleyen kişi de hatırlatmanın hedefidir.
+
+**Değerlendirilen alternatifler:**
+
+- **"Son 30 günde sepete ekleme var, satın alma yok":** Daha basittir, ama yukarıdaki kişiyi kaçırır.
+- **Kullanıcı satırında yalnızca son sepet ve son satın alma tarihi:** Sorgu kolaylaşır, ama aynı andaki iki event'in sırası bilinemez.
+
+**Bedeli:** Event geçmişi ayrı tabloda tutulur ve sorgu biraz karmaşıklaşır.
+
+## 5. Karakter limiti aşılırsa kampanya onaylanamaz
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Tek bir uygun alıcıda bile kişiselleştirme sonrası limit aşılırsa backend onayı reddeder ve hiçbir gönderim satırı oluşturmaz. Pazarlamacı kaç alıcının, kaç karakter aştığını görür ve metni kendisi düzeltir.
+
+**Neden:** Gidecek metne ve kitleye insan karar verir. Sessiz bir düzeltme, onaylanan şeyle gönderilen şeyi farklılaştırır.
+
+**Değerlendirilen alternatifler:**
+
+- **Otomatik kısaltma:** Anlamı bozabilir.
+- **Aşan alıcıları dışlamak:** Kitle, pazarlamacı fark etmeden küçülür.
+- **Claude'a otomatik yeniden yazdırmak:** Pazarlamacının gördüğü metin kendiliğinden değişir.
+
+**Bedeli:** Tek bir uzun isim bütün kampanyayı bekletebilir.
+
+## 6. Segment düzeltme: koşulun değeri değişir, koşul silinir
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Pazarlamacı, Claude'un ürettiği koşulların değerini arayüzden değiştirebilir ve koşul silebilir. Koşul ekleyemez; bunun için brief'i değiştirip yeniden üretir. Son koşul silinemez.
+
+**Neden:** Yanlış gün veya şehir, yeni AI çağrısı olmadan ve sonucu değiştirme riski olmadan düzelir. İnsan denetimi güçlenir.
+
+**Değerlendirilen alternatifler:**
+
+- **Yalnızca brief ile yeniden üretim:** En az iş, ama küçük bir düzeltme bile yeni çağrı ister ve doğru koşulları da değiştirebilir.
+- **Koşul da eklenebilen tam görsel editör:** Daha güçlüdür, ama daha çok ekran ve test gerektirir.
+- **Ham JSON düzenleme:** Pazarlamacı için uygun değildir.
+
+**Bedeli:** Backend, elle değişen kuralı da LLM çıktısı gibi doğrulamalıdır.
+
+## 7. Kanal seçimi: ikisi de açık gelir, onaydan önce kapatılabilir
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Her kampanyada SMS ve email açık gelir. Pazarlamacı onaydan önce birini kapatabilir; en az biri açık kalır. Kapalı kanal için limit kontrolü yapılmaz ve gönderim satırı oluşmaz.
+
+**Neden:** "Sadece SMS gönder" diyen bir brief karşılanır. Varsayılan akış değişmez.
+
+**Değerlendirilen alternatif:** Her kampanyayı iki kanaldan göndermek. Daha yalındır, ama tek kanallık kampanya yapılamaz.
+
+**Bedeli:** Kampanyaya bir alan, arayüze iki anahtar eklenir.
+
+## 8. Bonus kapsamı: CI ve zamanlanmış gönderim
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** GitHub Actions her push'ta `make test` çalıştırır. Zamanlanmış gönderim, çekirdek akış bittikten sonra eklenir. A/B varyantları ve dile göre içerik yapılmaz.
+
+**Neden:** CI, projenin temiz bir ortamda çalıştığını kanıtlar. Zamanlama için kuyrukta gereken alan zaten vardır; ayrı bir zamanlayıcı servis gerekmez.
+
+**Değerlendirilen alternatifler:**
+
+- **Yalnızca CI:** Daha az iş, ama kuyruğun hazır sunduğu bir özellik kullanılmaz.
+- **Bonus yapmamak:** Bütün zaman çekirdeğe kalır, temiz ortam kanıtı elle yapılır.
+
+**Bedeli:** Tarih seçimi, iptal ve ek testler gerekir.
+
+## 9. Kütüphaneler
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Go'da `pgx`, `goose`, `anthropic-sdk-go` ve Prometheus istemcisi; HTTP sunucusu için standart kütüphane. Frontend'de Vue 3, Vite, Vue Router, Vitest ve Playwright.
+
+**Neden:** Her biri tek bir ihtiyacı karşılar: veritabanı, migration, Claude, metrik, sayfa geçişi, test. Liste kısa kaldıkça bakım yükü azalır.
+
+**Değerlendirilen alternatifler:**
+
+- **Go web framework'ü (Gin, Echo):** Standart kütüphanenin yönlendirmesi bu API için yeterlidir.
+- **ORM:** Kuyruk ve hız sınırı sorguları PostgreSQL'e özgüdür, SQL'in açıkça görünmesi gerekir.
+- **Pinia:** Ekranlar arasında paylaşılan durum azdır, composable'lar yeter.
+
+**Bedeli:** Sorgular ve satır eşlemeleri elle yazılır.
+
+## 10. Benzer kampanya, sayı ve link: uyarı verilir, onay engellenmez
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Son 24 saatte aynı kural ve metinle onaylanmış kampanya varsa veya metinde brief'te geçmeyen bir sayı ya da link varsa pazarlamacı uyarılır. Onay kilitlenmez.
+
+**Neden:** Bu kontroller yaklaşıktır ve haklı durumları da işaretler. "Yüzde otuz" yazan brief için "%30" doğrudur; aynı kampanyayı bilerek yeniden göndermek de geçerlidir.
+
+**Değerlendirilen alternatifler:**
+
+- **Engellemek:** Yanlış alarm, doğru kampanyayı durdurur.
+- **Hiç uyarmamak:** Yanlış indirim oranını yalnızca insan dikkati yakalar.
+
+**Bedeli:** Uyarıyı görmezden gelen kişi hatalı kampanyayı gönderebilir.
+
+## 11. Aynı brief için kayıtlı cevap kullanılır
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Doğrulanmış LLM cevabı PostgreSQL'de 7 gün saklanır. Claude'a gidecek girdi birebir aynıysa yeni çağrı yapılmaz. "Yeniden üret" kaydı atlar.
+
+**Neden:** Tekrarlanan brief için token harcanmaz ve cevap hemen gelir.
+
+**Değerlendirilen alternatifler:**
+
+- **Anlamca benzer brief'leri eşleştirmek:** Daha çok tasarruf eder, ama "30 gün" ile "60 gün" isteyen iki brief aynı kitleyi alabilir.
+- **Bellekte saklamak:** Tablo gerekmez, ama süreç yeniden başlayınca kaybolur.
+
+**Bedeli:** Bir tablo ve süresi dolan kayıtların temizliği eklenir.
