@@ -14,6 +14,15 @@ Bu doküman, bu repoda kod yazan ajanın (Claude Code) çalışma tarzını ve p
 4. **Doğrula:** İlgili testleri çalıştırmadan "bitti" deme. Çalışmayan veya denenmeyen bir şey varsa açıkça söyle.
 5. **Kısa raporla:** Ne değişti, nasıl doğrulandı, ne açık kaldı.
 
+## Skill'ler
+
+Bu projede iki skill ağırlıklı kullanılır. Kurulu değilse aşağıdaki özet geçerlidir.
+
+- **`ponytail`:** Kod yazarken. İşi eksiksiz çözen en küçük değişikliği yap; önce var olan kodu, sonra standart kütüphaneyi kullan.
+- **`caveman`:** Admin'e yazılan sohbet yanıtlarında ve kapanış notlarında. Kısa cümle, basit kelime. Kod, commit mesajı ve dokümanlar normal dille yazılır.
+
+Bir skill bu dosyayla çelişirse bu dosya geçerlidir. `ponytail` katmanları, dış bağımlılık interface'lerini, testleri veya güvenlik kontrollerini atlama gerekçesi değildir.
+
 ## Admin'e danışma
 
 Şu durumlarda tahmin yürütme, seçenekleri artı ve eksileriyle sun, önerini belirt ve kararı bekle:
@@ -129,6 +138,15 @@ This document defines the working style and principles of the agent (Claude Code
 3. **Work in small steps:** Every step ends with code that compiles and passes its tests.
 4. **Verify:** Do not say "done" without running the relevant tests. State openly anything that does not work or was not tried.
 5. **Report briefly:** What changed, how it was verified, what is still open.
+
+## Skills
+
+Two skills are used heavily in this project. If they are not installed, the summary below applies.
+
+- **`ponytail`:** When writing code. Make the smallest change that fully solves the task; use existing code first, then the standard library.
+- **`caveman`:** In chat replies and closing notes to the Admin. Short sentences, simple words. Code, commit messages and documents use normal language.
+
+If a skill conflicts with this file, this file wins. `ponytail` is not a reason to skip the layers, the interfaces for external dependencies, tests or security checks.
 
 ## Consulting the Admin
 
