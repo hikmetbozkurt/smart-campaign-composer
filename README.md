@@ -4,7 +4,34 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Tasarım aşaması. Uygulama kodu henüz yok; kurulum adımları çalışan kodla birlikte buraya eklenecek.
+**Durum:** Proje iskeleti hazır: veritabanı, `api` ve boş arayüz birlikte açılır. Kampanya akışı henüz yok.
+
+## Kurulum
+
+Yalnızca Docker gerekir. `.env` dosyası gerekmez.
+
+```bash
+docker compose up --build
+```
+
+Arayüz: <http://localhost:8080>. API: <http://localhost:8081/healthz> ve <http://localhost:8081/readyz>.
+
+Portlar doluysa `.env.example` dosyasını `.env` adıyla kopyala, `WEB_PORT` ve `API_PORT` değerlerini değiştir. Veriyi de silerek kapatmak için: `docker compose down -v`.
+
+## Test
+
+```bash
+make test
+```
+
+Formatter, linter, tip kontrolü ve testler container içinde çalışır. `make` yoksa aynı iş:
+
+```bash
+docker compose -f compose.test.yaml build
+docker compose -f compose.test.yaml run --rm backend-test
+docker compose -f compose.test.yaml run --rm frontend-test
+docker compose -f compose.test.yaml down
+```
 
 ## Mimari
 

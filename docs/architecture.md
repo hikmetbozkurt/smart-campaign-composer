@@ -1,6 +1,6 @@
 # Sistem Mimarisi
 
-**Durum:** Kesinleşti (25 Aralık 2026). Henüz kod yok; bu dosya hedef mimariyi anlatır. Admin'in onayladığı kararlar `DECISIONS.md` dosyasındadır.
+**Durum:** Kesinleşti (25 Aralık 2026). Bu dosya hedef mimariyi anlatır; servisler adım adım eklenir, hazır olanlar `README.md` dosyasındadır. Admin'in onayladığı kararlar `DECISIONS.md` dosyasındadır.
 
 **Kaynaklar:** `docs/case.md` ve Admin'in 24 Aralık 2026'da ilettiği değerlendirme kriterleri.
 
@@ -33,7 +33,7 @@ flowchart LR
 
 | Servis | Sorumluluk | Yapmadığı |
 | --- | --- | --- |
-| `web` | Vue dosyalarını sunar, `/api` isteklerini iletir (tek origin, CORS yok) | İş kuralı |
+| `web` | Vue dosyalarını sunar, `/api` isteklerini ve durum kartı için `/readyz` adresini iletir (tek origin, CORS yok) | İş kuralı |
 | `api` | Kampanya, LLM üretimi, doğrulama, önizleme, onay, canlı durum | Mesaj göndermez |
 | `worker` | Kuyruktan alır, hız sınırına uyar, gönderir, tekrar dener | HTTP API sunmaz (yalnızca health ve metrics) |
 | `mockprovider` | Gerçek provider'ı taklit eder: hata, gecikme, 429, kopan bağlantı | Uygulama tablolarına erişmez |

@@ -1,0 +1,15 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+  --borderColor: light-dark(#d0d5dd, #475467);
+  --neutralColor: #98a2b3;
+  --successColor: #12b76a;
+  --dangerColor: #f04438;
+}
+
+main {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1rem;
+}

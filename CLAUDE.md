@@ -106,6 +106,15 @@ Değişken, fonksiyon, metot, parametre ve sabitlerde **camelCase** kullanılır
 - Başarı yolunun yanında hata yolları da test edilir: geçersiz LLM çıktısı, 429, timeout, çift gönderim, izinsiz kullanıcı, limit aşımı.
 - Testler birbirinden bağımsızdır; saat ve rastgelelik dışarıdan verilir. Testi geçirmek için testi silme, atlama veya gevşetme.
 
+## Komutlar
+
+| İş | Komut |
+| --- | --- |
+| Uygulamayı aç | `docker compose up --build` |
+| Bütün kontroller ve testler | `make test` |
+| Frontend kodunu biçimlendir | `frontend/` içinde `npm run format` |
+| Go kodunu biçimlendir | `backend/` içinde `gofmt -w .` |
+
 ## Repo kuralları
 
 - Commit ve push yalnızca Admin isteyince yapılır. Commit'ler küçük ve tek konuludur.
@@ -230,6 +239,15 @@ Variables, functions, methods, parameters and constants use **camelCase**. Excep
 - Tests run through `make test` with a mock LLM, without a real API key or network.
 - Failure paths are tested as well as the success path: invalid LLM output, 429, timeout, duplicate sending, user without permission, exceeded limit.
 - Tests are independent of each other; time and randomness are injected. Do not delete, skip or loosen a test to make it pass.
+
+## Commands
+
+| Task | Command |
+| --- | --- |
+| Start the application | `docker compose up --build` |
+| All checks and tests | `make test` |
+| Format frontend code | `npm run format` in `frontend/` |
+| Format Go code | `gofmt -w .` in `backend/` |
 
 ## Repo rules
 

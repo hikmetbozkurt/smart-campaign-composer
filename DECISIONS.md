@@ -207,3 +207,27 @@ Admin'in onayladığı önemli teknik kararlar. Mimarinin bütünü `docs/archit
 **Değerlendirilen alternatif:** Bütün ağ hatalarını belirsiz saymak. Daha basittir, ama provider kapalıyken bütün mesajlar "gitmiş olabilir" görünür.
 
 **Bedeli:** Hata sınıflandırması bağlantı anını izlemek zorundadır.
+
+## 15. Frontend linter ve formatter: ESLint ve Prettier
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** Frontend kodu ESLint ve Prettier ile kontrol edilir, ikisi de `make test` içindedir. Go tarafında `gofmt` ve `go vet` kullanılır.
+
+**Neden:** Kod kuralları formatter ve linter istiyor. İkisi de Vue ve TypeScript destekler.
+
+**Değerlendirilen alternatif:** Yalnızca `vue-tsc`. Tip hatasını yakalar, biçimi ve hatalı kalıpları yakalamaz.
+
+**Bedeli:** Yalnızca geliştirmede kullanılan birkaç paket eklenir.
+
+## 16. İskelet üç servisle başlar
+
+**Tarih:** 25 Aralık 2026
+
+**Karar:** İlk adımda yalnızca `postgres`, `api` ve `web` kurulur. `setup`, `mockprovider` ve `worker` kendi işleriyle birlikte eklenir.
+
+**Neden:** Tarayıcıdan veritabanına kadar olan yol gerçekten çalışır ve test edilir. Boş servis ve boş kod oluşmaz.
+
+**Değerlendirilen alternatif:** Altı servisi birden kurmak. Yapı baştan tam görünür, ama üçü boş durur.
+
+**Bedeli:** Compose dosyası sonraki adımlarda büyür.

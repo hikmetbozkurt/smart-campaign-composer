@@ -1,0 +1,51 @@
+name: smart-campaign-composer
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: composer
+      # Local only: the database port is not published.
+      POSTGRES_PASSWORD: composer
+      POSTGRES_DB: composer
+    volumes:
+      - postgresData:/var/lib/postgresql
+    healthcheck:
+      # -h avoids a false "ready" from the temporary server that runs during initialization.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "composer"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: backend
+      target: api
+    environment:
+      HTTP_ADDRESS: ":8080"
+      DATABASE_URL: postgres://composer:composer@postgres:5432/composer
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      READINESS_TIMEOUT: 2s
+      SHUTDOWN_TIMEOUT: 8s
+    ports:
+      - "127.0.0.1:${API_PORT:-8081}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # -Y off: a proxy from the Docker config must not see this request.
+      test: ["CMD", "wget", "-Y", "off", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build: frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgresData:
