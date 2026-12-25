@@ -1,0 +1,21 @@
+# Secret
+.env
+
+# Go
+/backend/bin/
+*.test
+coverage.out
+
+# Frontend
+node_modules/
+/frontend/dist/
+
+# Playwright
+test-results/
+playwright-report/
+
+# İşletim sistemi ve editör
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
