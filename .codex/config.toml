@@ -1,0 +1,13 @@
+# Astra (GPT / Codex): read-only sandbox for this repo.
+# Codex loads this file only when the project is trusted.
+default_permissions = "reviewer"
+approval_policy = "never" # no prompt that could lift the sandbox
+
+[permissions.reviewer]
+extends = ":read-only"
+
+[permissions.reviewer.filesystem.":workspace_roots"]
+"docs/reviews/carbon.md" = "deny"
+
+[permissions.reviewer.network]
+enabled = false
