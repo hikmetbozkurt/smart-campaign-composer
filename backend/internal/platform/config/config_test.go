@@ -69,3 +69,21 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadSetup(t *testing.T) {
+	loaded, err := LoadSetup(lookupIn(map[string]string{
+		"DATABASE_URL":  "postgres://localhost/example",
+		"LOG_LEVEL":     "info",
+		"SETUP_TIMEOUT": "2m",
+	}))
+	if err != nil {
+		t.Fatalf("LoadSetup returned an error: %v", err)
+	}
+	expected := SetupConfig{DatabaseURL: "postgres://localhost/example", LogLevel: slog.LevelInfo, Timeout: 2 * time.Minute}
+	if loaded != expected {
+		t.Fatalf("LoadSetup = %+v, want %+v", loaded, expected)
+	}
+	if _, err := LoadSetup(lookupIn(nil)); err == nil {
+		t.Fatal("LoadSetup accepted an empty environment")
+	}
+}

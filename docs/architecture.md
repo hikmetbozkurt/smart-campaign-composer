@@ -191,14 +191,21 @@ Brief güvenilmeyen girdidir. Prompt'ta veri olarak ayrılır, ama güvenlik bun
 | `users` | ad, soyad, email, telefon, şehir, kayıt tarihi | email ve telefon unique |
 | `channel_consents` | kullanıcı, kanal, izin var mı, değişim zamanı | PK (kullanıcı, kanal) |
 | `user_events` | artan `id`, kullanıcı, tür (sepete ekleme, satın alma), tutar, zaman | |
-| `campaigns` | brief, `version`, segment kuralı (JSONB), içerik, açık kanallar, parmak izi, `approved_at`, `scheduled_at` | en az bir açık kanal |
+| `campaigns` | brief, `version`, segment kuralı (JSONB), içerik, açık kanallar, parmak izi, `approved_at`, `scheduled_at` | en az bir açık kanal; onaylıysa kural ve açık kanalların metni dolu |
 | `campaign_audience` | kampanya, kanal, kullanıcı (önizlenen kitle) | PK (kampanya, kanal, kullanıcı) |
 | `deliveries` | kampanya, kullanıcı, kanal, adres ve metin (dondurulmuş), durum, `next_attempt_at`, lease bilgisi | **unique (kampanya, kullanıcı, kanal)** |
 | `delivery_attempts` | gönderim, deneme no, sonuç, HTTP kodu, `Retry-After`, süre | unique (gönderim, deneme no) |
 | `channel_limits` | kanal, `next_slot_at`, `paused_until` | PK (kanal) |
 | `llm_responses` | anahtar (hash), doğrulanmış cevap, oluşma zamanı | PK (anahtar) |
 
-`deliveries` hem kuyruk hem durum kaydıdır. Bekleyen satırlar için kısmi index kullanılır.
+Migration'lar `backend/migrations/` içindedir, yalnızca ileri gider. `llm_responses` tablosu, onu kullanan kayıtlı cevap işiyle birlikte eklenir.
+
+- **Kimlikler:** `campaigns` ve `deliveries` UUIDv7, `users` ve `user_events` sayıdır. UUID, veritabanı sıfırlansa da aynı `Idempotency-Key` değerinin tekrar üretilmesini önler.
+- **`channel_limits`** satırlarını migration oluşturur; bunlar seed verisi değildir.
+- **`delivery_attempts.outcome`** boşsa worker sonucu yazamadan durmuştur; mesaj gitmiş olabilir.
+- **İzin satırı yoksa** izin yok sayılır.
+
+`deliveries` hem kuyruk hem durum kaydıdır. Bekleyen ve gönderilmekte olan satırlar için iki kısmi index kullanılır; bitmiş satırlar kuyruğu yavaşlatmaz.
 
 **Segment index'leri:** `user_events (user_id, event_type, occurred_at DESC, id DESC)` ve `users (city)`. 500 bin kullanıcı ve 2 milyon event ile PostgreSQL 18.7'de denendi: terk edilmiş sepet sorgusu index'siz 15 saniyede bitmedi, index'lerle 100 ms'nin altında sürdü.
 
@@ -344,7 +351,7 @@ Bağımlılık içeriye doğrudur: `adapter` → `application` → `domain`. Yen
 
 - **`.env` gerekmez.** Compose, `${ANTHROPIC_API_KEY:-}` ile varsa `.env` değerini alır, yoksa boş geçer. Diğer ayarların varsayılanı compose dosyasındadır.
 - **Sıra:** `postgres` sağlıklı, sonra `setup` biter, sonra diğerleri başlar.
-- **Seed:** 5.000 kullanıcı, sabit rastgelelik tohumu, tarihler kurulum gününe göre. Örnek brief her temiz kurulumda dolu bir kitle bulur.
+- **Seed:** 5.000 kullanıcı, sabit rastgelelik tohumu, tarihler kurulum gününe göre. Örnek brief her temiz kurulumda dolu bir kitle bulur (791 kişi; izinlilerden 591 SMS, 676 email). Tabloda kullanıcı varsa seed çalışmaz.
 - **Mock provider hataları** normalde rastgeledir; testte istenen hata (örneğin "kabul et, sonra bağlantıyı kes") tek tek seçilir.
 - **CI:** GitHub Actions her push'ta `make test` çalıştırır.
 - **`make test`** her şeyi container içinde çalıştırır. Ana makinede yalnızca Docker ve `make` gerekir. İlk image derlemesi internet ister, testlerin kendisi istemez.

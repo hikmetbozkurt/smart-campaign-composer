@@ -17,6 +17,19 @@ services:
       timeout: 3s
       retries: 30
 
+  # Runs once: creates the tables, adds the seed data and exits.
+  setup:
+    build:
+      context: backend
+      target: setup
+    environment:
+      DATABASE_URL: postgres://composer:composer@postgres:5432/composer
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SETUP_TIMEOUT: 2m
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     build:
       context: backend
@@ -30,8 +43,8 @@ services:
     ports:
       - "127.0.0.1:${API_PORT:-8081}:8080"
     depends_on:
-      postgres:
-        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
     healthcheck:
       # -Y off: a proxy from the Docker config must not see this request.
       test: ["CMD", "wget", "-Y", "off", "-qO-", "http://127.0.0.1:8080/healthz"]

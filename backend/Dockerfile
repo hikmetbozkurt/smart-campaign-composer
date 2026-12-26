@@ -8,9 +8,14 @@ FROM source AS test
 CMD ["sh", "-c", "test -z \"$(gofmt -l . | tee /dev/stderr)\" && go vet ./... && go test -race ./..."]
 
 FROM source AS build
-RUN CGO_ENABLED=0 go build -o /bin/api ./cmd/api
+RUN CGO_ENABLED=0 go build -o /bin/ ./cmd/...
 
 FROM alpine:3 AS api
 COPY --from=build /bin/api /bin/api
 USER nobody
 ENTRYPOINT ["/bin/api"]
+
+FROM alpine:3 AS setup
+COPY --from=build /bin/setup /bin/setup
+USER nobody
+ENTRYPOINT ["/bin/setup"]

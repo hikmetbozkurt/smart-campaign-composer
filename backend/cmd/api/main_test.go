@@ -5,30 +5,25 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/config"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/testdatabase"
 )
 
 const (
-	testDatabaseVariable   = "TEST_DATABASE_URL"
 	unreachableDatabaseURL = "postgres://nobody@127.0.0.1:1/none"
 	testTimeout            = 10 * time.Second
 )
 
 func TestServeReportsReadinessAndShutsDown(t *testing.T) {
-	databaseURL := os.Getenv(testDatabaseVariable)
-	if databaseURL == "" {
-		t.Fatalf("%s is not set; run the tests with make test", testDatabaseVariable)
-	}
 	testCases := []struct {
 		name           string
 		databaseURL    string
 		expectedStatus int
 	}{
-		{"real database", databaseURL, http.StatusOK},
+		{"real database", testdatabase.Create(t), http.StatusOK},
 		{"unreachable database", unreachableDatabaseURL, http.StatusServiceUnavailable},
 	}
 	for _, testCase := range testCases {

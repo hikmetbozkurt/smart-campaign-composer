@@ -4,7 +4,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Proje iskeleti hazır: veritabanı, `api` ve boş arayüz birlikte açılır. Kampanya akışı henüz yok.
+**Durum:** Proje iskeleti, veritabanı tabloları ve sahte kullanıcılar hazır. Kampanya akışı henüz yok.
 
 ## Kurulum
 
@@ -15,6 +15,16 @@ docker compose up --build
 ```
 
 Arayüz: <http://localhost:8080>. API: <http://localhost:8081/healthz> ve <http://localhost:8081/readyz>.
+
+İlk açılışta `setup` servisi tabloları kurar, 5.000 sahte kullanıcı ekler ve kapanır. `api` onu bekler. Sonraki açılışlarda yalnızca eksik migration'lar çalışır, veri çoğalmaz.
+
+Veriye bakmak için:
+
+```bash
+docker compose exec postgres psql -U composer -c "SELECT city, count(*) FROM users GROUP BY city ORDER BY 2 DESC"
+```
+
+Seed tarihleri kurulum gününe göredir. Kurulum eskidikçe "son 30 gün" kitlesi küçülür; `docker compose down -v` sonrası yeniden açmak veriyi yeniler.
 
 Portlar doluysa `.env.example` dosyasını `.env` adıyla kopyala, `WEB_PORT` ve `API_PORT` değerlerini değiştir. Veriyi de silerek kapatmak için: `docker compose down -v`.
 
