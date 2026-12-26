@@ -20,7 +20,8 @@ const (
 	hostileCity     = "x'); DROP TABLE users; --"
 	exampleRuleJSON = `{"outcome": "segment", "conditions": [
 		{"field": "city", "operator": "in", "values": ["İstanbul"]},
-		{"event": "cartAdded", "operator": "latestWithoutSubsequentEvent", "subsequentEvent": "purchase", "days": 30}]}`
+		{"event": "cartAdded", "operator": "latestWithoutSubsequentEvent", "subsequentEvent": "purchase", "days": 30}],
+		"unsupportedRequests": []}`
 )
 
 var installTime = time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
@@ -50,7 +51,7 @@ func parseRule(t *testing.T, ruleJSON string) segment.Rule {
 
 func parseSingleConditionRule(t *testing.T, conditionJSON string) segment.Rule {
 	t.Helper()
-	return parseRule(t, `{"outcome": "segment", "conditions": [`+conditionJSON+`]}`)
+	return parseRule(t, `{"outcome": "segment", "conditions": [`+conditionJSON+`], "unsupportedRequests": []}`)
 }
 
 func selectUsers(t *testing.T, pool *pgxpool.Pool, conditionJSON string) []int64 {
@@ -209,7 +210,7 @@ func TestSaveSegmentSelectsEveryoneOnlyWhenAskedTo(t *testing.T) {
 	if _, err := store.SaveSegment(t.Context(), campaignID, 1, segment.Rule{}, installTime); !errors.Is(err, segment.ErrInvalidRule) {
 		t.Errorf("error for an empty rule = %v, want ErrInvalidRule", err)
 	}
-	allUsers := parseRule(t, `{"outcome": "allUsers", "conditions": []}`)
+	allUsers := parseRule(t, `{"outcome": "allUsers", "conditions": [], "unsupportedRequests": []}`)
 	audience, err := store.SaveSegment(t.Context(), campaignID, 1, allUsers, installTime)
 	if err != nil || audience.Matched != seed.UserCount {
 		t.Errorf("audience of everyone = %+v, %v", audience, err)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"time"
 )
 
@@ -15,6 +16,8 @@ type Config struct {
 	LogLevel         slog.Level
 	ReadinessTimeout time.Duration
 	ShutdownTimeout  time.Duration
+	// LLMMaxAttempts counts the first request too.
+	LLMMaxAttempts int
 }
 
 // SetupConfig holds every setting the setup process needs.
@@ -34,6 +37,7 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 		LogLevel:         reader.readLogLevel("LOG_LEVEL"),
 		ReadinessTimeout: reader.readPositiveDuration("READINESS_TIMEOUT"),
 		ShutdownTimeout:  reader.readPositiveDuration("SHUTDOWN_TIMEOUT"),
+		LLMMaxAttempts:   reader.readPositiveInteger("LLM_MAX_ATTEMPTS"),
 	}
 	if err := reader.joinProblems(); err != nil {
 		return Config{}, err
@@ -97,4 +101,16 @@ func (r *envReader) readPositiveDuration(name string) time.Duration {
 		r.problems = append(r.problems, fmt.Errorf("%s must be a positive duration such as 5s", name))
 	}
 	return duration
+}
+
+func (r *envReader) readPositiveInteger(name string) int {
+	value := r.readString(name)
+	if value == "" {
+		return 0
+	}
+	number, err := strconv.Atoi(value)
+	if err != nil || number <= 0 {
+		r.problems = append(r.problems, fmt.Errorf("%s must be a positive whole number", name))
+	}
+	return number
 }

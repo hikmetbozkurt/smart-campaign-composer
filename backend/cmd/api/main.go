@@ -16,6 +16,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/httpapi"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/mockllm"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/postgres"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/composer"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/config"
 )
 
@@ -55,6 +58,9 @@ func serve(ctx context.Context, settings config.Config, logger *slog.Logger, lis
 
 	mux := http.NewServeMux()
 	httpapi.NewHealthHandler(pool, settings.ReadinessTimeout, logger).RegisterRoutes(mux)
+	generator := composer.NewSegmentGenerator(mockllm.NewModel(), settings.LLMMaxAttempts, logger)
+	service := composer.NewService(postgres.NewCampaignStore(pool), postgres.NewAudienceStore(pool), generator, time.Now)
+	httpapi.NewCampaignHandler(service, logger).RegisterRoutes(mux)
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout}
 
 	serveResult := make(chan error, 1)

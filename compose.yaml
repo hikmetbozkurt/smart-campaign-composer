@@ -40,6 +40,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       READINESS_TIMEOUT: 2s
       SHUTDOWN_TIMEOUT: 8s
+      LLM_MAX_ATTEMPTS: 3
     ports:
       - "127.0.0.1:${API_PORT:-8081}:8080"
     depends_on:

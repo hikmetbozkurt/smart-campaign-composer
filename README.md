@@ -4,7 +4,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Proje iskeleti, veritabanı tabloları, sahte kullanıcılar ve segment motoru (kural doğrulama, kitle seçme ve kaydetme) hazır. Segment motorunu çağıran API ve arayüz henüz yok.
+**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle çıkaran API hazır. Gerçek Claude henüz bağlı değil, API her zaman mock LLM kullanır. İçerik üretimi, gönderim ve arayüz henüz yok.
 
 ## Kurulum
 
@@ -27,6 +27,20 @@ docker compose exec postgres psql -U composer -c "SELECT city, count(*) FROM use
 Seed tarihleri kurulum gününe göredir. Kurulum eskidikçe "son 30 gün" kitlesi küçülür; `docker compose down -v` sonrası yeniden açmak veriyi yeniler.
 
 Portlar doluysa `.env.example` dosyasını `.env` adıyla kopyala, `WEB_PORT` ve `API_PORT` değerlerini değiştir. Veriyi de silerek kapatmak için: `docker compose down -v`.
+
+## API'yi deneme
+
+Aşağıdaki istekler Postman ile de gönderilebilir. Bütün endpoint'ler [docs/api.md](docs/api.md) içindedir.
+
+| Adım | İstek | Gövde |
+| --- | --- | --- |
+| Kampanya oluştur | `POST http://localhost:8081/api/campaigns` | `{ "brief": "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder." }` |
+| Kitleyi üret | `POST http://localhost:8081/api/campaigns/{id}/segment` | `{ "version": 1 }` |
+| Kitleyi yenile | `POST http://localhost:8081/api/campaigns/{id}/audience` | `{ "version": 2 }` |
+
+`{id}` ilk yanıttadır. Her değişiklik `version` değerini bir artırır; sonraki istekte son yanıttaki değer gönderilir. Temiz kurulumda bu brief 791 kişi bulur.
+
+Mock LLM şehir, sepete ekleme, satın alma ve süreyi anlar. Çeviremediği sayı, şehir veya "veya" için `clarificationQuestion` alanında soru sorar. Kelime kalıplarıyla çalıştığı için "VIP müşteri" gibi tanımadığı sözleri atlayabilir; çalışacak kuralı `description` alanından kontrol et.
 
 ## Test
 

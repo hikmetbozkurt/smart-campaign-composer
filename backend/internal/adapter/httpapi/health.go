@@ -3,7 +3,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"time"
@@ -60,10 +59,5 @@ func (h *HealthHandler) reportReadiness(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *HealthHandler) writeStatus(w http.ResponseWriter, httpStatus int, status serviceStatus) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(httpStatus)
-	if err := json.NewEncoder(w).Encode(statusResponse{Status: status}); err != nil {
-		h.logger.Warn("could not write the health response", "error", err)
-	}
+	writeJSON(w, h.logger, httpStatus, statusResponse{Status: status})
 }

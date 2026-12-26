@@ -47,6 +47,8 @@ type ConditionType struct {
 
 // Condition is one requirement of a rule. Only the value that its type needs is set.
 type Condition struct {
+	// ID stays the same while the marketer edits the rule. ParseRule sets it, the LLM never does.
+	ID string `json:"id,omitempty"`
 	ConditionType
 	Values []string `json:"values,omitempty"`
 	Value  *float64 `json:"value,omitempty"`

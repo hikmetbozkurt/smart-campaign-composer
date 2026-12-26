@@ -1,13 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/postgres"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/seed"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/config"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/testdatabase"
 )
@@ -16,6 +22,25 @@ const (
 	unreachableDatabaseURL = "postgres://nobody@127.0.0.1:1/none"
 	testTimeout            = 10 * time.Second
 )
+
+func startServer(t *testing.T, databaseURL string) (address string, stop context.CancelFunc, serveResult <-chan error) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	settings := config.Config{
+		DatabaseURL:      databaseURL,
+		ReadinessTimeout: testTimeout,
+		ShutdownTimeout:  testTimeout,
+		LLMMaxAttempts:   1,
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	result := make(chan error, 1)
+	go func() { result <- serve(ctx, settings, slog.New(slog.DiscardHandler), listener) }()
+	return "http://" + listener.Addr().String(), cancel, result
+}
 
 func TestServeReportsReadinessAndShutsDown(t *testing.T) {
 	testCases := []struct {
@@ -28,22 +53,9 @@ func TestServeReportsReadinessAndShutsDown(t *testing.T) {
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatalf("listen: %v", err)
-			}
-			settings := config.Config{
-				DatabaseURL:      testCase.databaseURL,
-				ReadinessTimeout: testTimeout,
-				ShutdownTimeout:  testTimeout,
-			}
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			serveResult := make(chan error, 1)
-			go func() { serveResult <- serve(ctx, settings, slog.New(slog.DiscardHandler), listener) }()
-
+			address, stop, serveResult := startServer(t, testCase.databaseURL)
 			client := http.Client{Timeout: testTimeout}
-			response, err := client.Get("http://" + listener.Addr().String() + "/readyz")
+			response, err := client.Get(address + "/readyz")
 			if err != nil {
 				t.Fatalf("request readiness: %v", err)
 			}
@@ -52,7 +64,7 @@ func TestServeReportsReadinessAndShutsDown(t *testing.T) {
 				t.Errorf("readiness status = %d, want %d", response.StatusCode, testCase.expectedStatus)
 			}
 
-			cancel()
+			stop()
 			select {
 			case err := <-serveResult:
 				if err != nil {
@@ -62,5 +74,56 @@ func TestServeReportsReadinessAndShutsDown(t *testing.T) {
 				t.Fatal("serve did not stop after its context was cancelled")
 			}
 		})
+	}
+}
+
+// The path of the marketer on a clean installation, with the real wiring and the mock LLM.
+func TestExampleBriefFindsItsAudience(t *testing.T) {
+	const exampleBrief = "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara " +
+		"%30 indirim hatırlatması gönder. Samimi ama kısa olsun."
+	databaseURL := testdatabase.Create(t)
+	pool, err := pgxpool.New(t.Context(), databaseURL)
+	if err != nil {
+		t.Fatalf("create pool: %v", err)
+	}
+	defer pool.Close()
+	if _, err := postgres.Migrate(t.Context(), pool); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	generate := func() seed.Dataset { return seed.Generate(time.Now()) }
+	if _, err := postgres.NewSeedStore(pool).InsertIfEmpty(t.Context(), generate); err != nil {
+		t.Fatalf("InsertIfEmpty: %v", err)
+	}
+	address, _, _ := startServer(t, databaseURL)
+
+	var created struct{ ID string }
+	postJSON(t, address+"/api/campaigns", map[string]any{"brief": exampleBrief}, &created)
+	var generated struct {
+		Audience struct{ Matched, SMS, Email int }
+	}
+	postJSON(t, address+"/api/campaigns/"+created.ID+"/segment", map[string]any{"version": 1}, &generated)
+	// The numbers of docs/architecture.md, section 9.
+	if audience := generated.Audience; audience.Matched != 791 || audience.SMS != 591 || audience.Email != 676 {
+		t.Errorf("audience = %+v, want 791 people, 591 by SMS and 676 by email", audience)
+	}
+}
+
+func postJSON(t *testing.T, address string, request, result any) {
+	t.Helper()
+	body, err := json.Marshal(request)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	client := http.Client{Timeout: testTimeout}
+	response, err := client.Post(address, "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("POST %s: %v", address, err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode >= http.StatusBadRequest {
+		t.Fatalf("POST %s: status %d", address, response.StatusCode)
+	}
+	if err := json.NewDecoder(response.Body).Decode(result); err != nil {
+		t.Fatalf("read the response of %s: %v", address, err)
 	}
 }

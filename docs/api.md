@@ -1,6 +1,8 @@
 # API Sözleşmesi
 
-**Durum:** Tasarım. Henüz kod yok. Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister.
+**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment` ve `audience` endpoint'leri. Diğerleri tasarımdır.
+
+**Kampanyada henüz dönmeyen alanlar:** `content`, `limitReport`, `approvalBlockers`, `warnings`, `approvedAt`, `scheduledAt` ve `audience.removedAtApproval`. Her biri kendi işiyle eklenir.
 
 ## 1. Genel kurallar
 
@@ -16,11 +18,11 @@
 | --- | --- | --- |
 | `GET /api/system` | | `{ llmMode, llmModel }`; `llmMode`: `mock` veya `claude` |
 | `POST /api/campaigns` | `{ brief }` | 201, kampanya |
-| `GET /api/campaigns` | | Kampanya özetleri, en yeni önce |
+| `GET /api/campaigns` | | `[{ id, status, brief, createdAt }]`, en yeni önce |
 | `GET /api/campaigns/{id}` | | Kampanya |
 | `PUT /api/campaigns/{id}/brief` | `{ version, brief }` | Kampanya; kural ve içerik temizlenir |
 | `POST /api/campaigns/{id}/segment` | `{ version }` | Kural üretir, kampanya döner. Kural zaten varsa kayıtlı cevap kullanılmaz |
-| `PATCH /api/campaigns/{id}/segment` | `{ version, conditions }` | Değer değiştirir veya koşul siler |
+| `PATCH /api/campaigns/{id}/segment` | `{ version, conditions }` | Değer değiştirir veya koşul siler (bölüm 4) |
 | `POST /api/campaigns/{id}/audience` | `{ version }` | Kitleyi güncel veriyle yeniden hesaplar, LLM çağırmaz |
 | `POST /api/campaigns/{id}/content` | `{ version }` | İçerik üretir, **SSE akışı** |
 | `PUT /api/campaigns/{id}/content` | `{ version, smsBody, emailSubject, emailBody }` | Kampanya |
@@ -89,6 +91,7 @@
 
 - **`status`:** `draft`, `scheduled`, `sending`, `completed`, `cancelled`. `draft` ve `cancelled` dışındakiler hesaplanır.
 - **`segment`, `audience`, `content`, `limitReport`** henüz yoksa `null` olur.
+- **`needsClarification`** gelirse `clarificationQuestion` dolu, `conditions` ve `description` boş, `audience` `null` olur. Pazarlamacı brief'i değiştirip yeniden üretir.
 - **`audience`** önizlemede kaydedilen kitledir. Onayda yalnızca küçülebilir; sayılar güncellenir ve çıkan kişi sayısı `removedAtApproval` alanına yazılır.
 - **`limitReport`** kapalı kanalı içermez. `excess`, en uzun metinden kısaltılması gereken karakterdir; aşım yoksa 0.
 - **`approvalBlockers`** boşsa onay düğmesi açılır. Değerler: `segmentMissing`, `clarificationNeeded`, `audienceEmpty`, `contentMissing`, `limitExceeded`.
@@ -107,10 +110,11 @@ Arayüz onay kararını kendisi hesaplamaz, `approvalBlockers` alanını kullan�
 
 ## 4. Koşul düzeltme
 
-`conditions`, kalması istenen koşulların tam listesidir. Listede olmayan koşul silinir.
+`conditions`, kalması istenen koşulların tam listesidir. Her koşul, kampanyada geldiği gibi bütün alanlarıyla gönderilir. Listede olmayan koşul silinir.
 
 - Yalnızca `values`, `value` ve `days` değişebilir. Alan, event veya operatör değişirse 422 `conditionChangeNotAllowed`.
-- Bilinmeyen `id` veya boş liste 422 alır.
+- Bilinmeyen veya tekrar eden `id` ve boş liste de 422 `conditionChangeNotAllowed` alır.
+- Geçersiz değer (listede olmayan şehir, 1-365 dışında gün, aynı koşuldan iki tane) 422 `conditionInvalid` alır.
 
 ## 5. Onay ve iptal
 
@@ -179,7 +183,7 @@ data: {"status":"sending","channels":{"sms":{"queued":410,"sending":12,"sent":42
 
 - `llmOutputInvalid`: 3 denemede geçerli çıktı alınamadı.
 - Elle düzenlenen içerik limiti aşsa da **kaydedilir** ve onay kilitlenir. `contentInvalid` yalnızca boş alan ve bilinmeyen değişken içindir.
-- Kural veya kitle yokken içerik istemek 422 `segmentRequired` döner.
+- Kural veya kitle yokken ya da `needsClarification` beklerken içerik istemek, kural düzeltmek veya kitleyi yenilemek 422 `segmentRequired` döner.
 
 ## 8. Mock provider
 

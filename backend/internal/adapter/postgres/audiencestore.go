@@ -26,11 +26,15 @@ func NewAudienceStore(pool *pgxpool.Pool) *AudienceStore {
 
 // SaveSegment stores the rule of a draft together with the people it selects at now.
 // version is the campaign version the caller has seen; success increases it by one.
+// A rule that needs clarification is stored without an audience.
 func (s *AudienceStore) SaveSegment(ctx context.Context, campaignID string, version int, rule segment.Rule, now time.Time) (campaign.Audience, error) {
 	var audience campaign.Audience
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := lockDraft(ctx, tx, campaignID, version); err != nil {
 			return err
+		}
+		if rule.Outcome() == segment.OutcomeNeedsClarification {
+			return saveClarification(ctx, tx, campaignID, rule)
 		}
 		var err error
 		audience, err = replaceAudience(ctx, tx, campaignID, rule, now)
@@ -54,13 +58,12 @@ func (s *AudienceStore) RefreshAudience(ctx context.Context, campaignID string, 
 		if ruleJSON == nil {
 			return campaign.ErrSegmentMissing
 		}
-		cities, err := listCities(ctx, tx)
+		rule, err := segment.RestoreRule(ruleJSON)
 		if err != nil {
 			return err
 		}
-		rule, err := segment.ParseRule(ruleJSON, cities)
-		if err != nil {
-			return fmt.Errorf("read stored rule: %w", err)
+		if rule.Outcome() == segment.OutcomeNeedsClarification {
+			return campaign.ErrSegmentMissing
 		}
 		audience, err = replaceAudience(ctx, tx, campaignID, rule, now)
 		return err
@@ -74,33 +77,49 @@ func (s *AudienceStore) RefreshAudience(ctx context.Context, campaignID string, 
 // lockDraft keeps other changes of the campaign waiting until tx ends. It returns the stored rule, nil if there is none.
 func lockDraft(ctx context.Context, tx pgx.Tx, campaignID string, version int) ([]byte, error) {
 	var (
-		status        campaign.Status
-		storedVersion int
-		ruleJSON      []byte
+		stored   campaign.Campaign
+		ruleJSON []byte
 	)
 	err := tx.QueryRow(ctx, "SELECT status, version, segment FROM campaigns WHERE id = $1 FOR UPDATE", campaignID).
-		Scan(&status, &storedVersion, &ruleJSON)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+		Scan(&stored.Status, &stored.Version, &ruleJSON)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, campaign.ErrNotFound
-	case err != nil:
-		return nil, fmt.Errorf("lock campaign: %w", err)
-	case status != campaign.StatusDraft:
-		return nil, campaign.ErrNotEditable
-	case storedVersion != version:
-		return nil, campaign.ErrVersionConflict
 	}
-	return ruleJSON, nil
+	if err != nil {
+		return nil, fmt.Errorf("lock campaign: %w", err)
+	}
+	return ruleJSON, stored.CheckEditable(version)
 }
 
-// listCities returns every city that has a customer. Only these can be part of a rule.
-func listCities(ctx context.Context, tx pgx.Tx) ([]string, error) {
-	rows, _ := tx.Query(ctx, "SELECT DISTINCT city FROM users ORDER BY city")
+// ListCities returns every city that has a customer. Only these can be part of a rule.
+func (s *AudienceStore) ListCities(ctx context.Context) ([]string, error) {
+	rows, _ := s.pool.Query(ctx, "SELECT DISTINCT city FROM users ORDER BY city")
 	cities, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, fmt.Errorf("list cities: %w", err)
 	}
 	return cities, nil
+}
+
+func deleteAudience(ctx context.Context, tx pgx.Tx, campaignID string) error {
+	if _, err := tx.Exec(ctx, "DELETE FROM campaign_audience WHERE campaign_id = $1", campaignID); err != nil {
+		return fmt.Errorf("remove old audience: %w", err)
+	}
+	return nil
+}
+
+func saveClarification(ctx context.Context, tx pgx.Tx, campaignID string, rule segment.Rule) error {
+	if err := deleteAudience(ctx, tx, campaignID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE campaigns
+		SET segment = $2, audience_matched_count = NULL, audience_calculated_at = NULL, version = version + 1
+		WHERE id = $1`, campaignID, rule)
+	if err != nil {
+		return fmt.Errorf("update campaign: %w", err)
+	}
+	return nil
 }
 
 // replaceAudience counts and saves in one statement, so the numbers always match the saved people.
@@ -110,8 +129,8 @@ func replaceAudience(ctx context.Context, tx pgx.Tx, campaignID string, rule seg
 	if err != nil {
 		return campaign.Audience{}, err
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM campaign_audience WHERE campaign_id = $1", campaignID); err != nil {
-		return campaign.Audience{}, fmt.Errorf("remove old audience: %w", err)
+	if err := deleteAudience(ctx, tx, campaignID); err != nil {
+		return campaign.Audience{}, err
 	}
 
 	audience := campaign.Audience{CalculatedAt: now}

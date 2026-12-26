@@ -14,6 +14,7 @@ func validEnvironment() map[string]string {
 		"LOG_LEVEL":         "warn",
 		"READINESS_TIMEOUT": "2s",
 		"SHUTDOWN_TIMEOUT":  "10s",
+		"LLM_MAX_ATTEMPTS":  "3",
 	}
 }
 
@@ -35,6 +36,7 @@ func TestLoadReadsEverySetting(t *testing.T) {
 		LogLevel:         slog.LevelWarn,
 		ReadinessTimeout: 2 * time.Second,
 		ShutdownTimeout:  10 * time.Second,
+		LLMMaxAttempts:   3,
 	}
 	if loaded != expected {
 		t.Fatalf("Load = %+v, want %+v", loaded, expected)
@@ -58,6 +60,7 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		"LOG_LEVEL":         "loud",
 		"READINESS_TIMEOUT": "0s",
 		"SHUTDOWN_TIMEOUT":  "soon",
+		"LLM_MAX_ATTEMPTS":  "0",
 	}
 	for name, value := range invalidValues {
 		t.Run(name, func(t *testing.T) {

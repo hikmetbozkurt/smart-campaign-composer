@@ -1,6 +1,6 @@
 # AI Katmanı Tasarımı
 
-**Durum:** Tasarım. Henüz kod yok ve prompt'lar gerçek Claude ile denenmedi; eval sonuçlarına göre değişebilir.
+**Durum:** Segment için LLM arayüzü, backend kontrolleri, yeniden isteme ve mock LLM hazır. Gerçek Claude istemcisi, prompt'lar, içerik üretimi ve eval henüz tasarımdır; prompt'lar gerçek Claude ile denenmedi ve eval sonuçlarına göre değişebilir.
 
 Bu dosya Claude'a ne gönderildiğini, ne beklendiğini ve çıktının nasıl kontrol edildiğini anlatır. Genel mimari `docs/architecture.md` bölüm 4'tedir.
 
@@ -182,6 +182,7 @@ Brief: *"Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'd
 - `needsClarification` ise soru dolu, değilse `null`.
 - `days` 1-365 arasında, `value` negatif değil, `purchaseCount` tam sayı.
 - Aynı koşul iki kez yok; şehirler gerçekten listede.
+- `conditions` ve `unsupportedRequests` alanları gelmiş; eksik liste boş sayılmaz, cevap yeniden istenir.
 
 Doğrulanan her koşula backend bir `id` verir. Pazarlamacının düzeltmesi bu `id` ile gelir; bilinmeyen `id` veya değişen operatör reddedilir. Böylece "değer değiştir, koşul sil" kuralı backend'de korunur.
 
@@ -304,7 +305,8 @@ Son satırdaki risk tam kapanmaz. Brief'te geçmeyen link ve sayı için uyarı 
 ## 7. Mock LLM
 
 - Claude istemcisiyle aynı arayüzü uygular ve ham JSON parçaları döner. Doğrulama kodu ikisi için de aynıdır.
-- Şehir, süre, sepet, satın alma ve indirim oranını brief'ten basit kurallarla çıkarır. Anlamadığı brief'te `needsClarification` döner, uydurmaz.
+- Şehir, süre, sepet, satın alma ve indirim oranını brief'ten basit kurallarla çıkarır. Anlamadığı brief'te `needsClarification` döner, uydurmaz. Harcama, alışveriş sayısı ve kayıt tarihini anlamaz; bunları atlarsa kitle sessizce genişleyeceği için soru sorar. Süre, indirim, tarih veya yaş olmayan sayıda, farklı koşullar arasındaki "veya"da ve bilinmeyen şehirde de sorar.
+- **Sınır:** Kelime kalıplarıyla çalışır, tanımadığı her sözü fark etmez. "VIP müşteri" veya "yeni üye" gibi ifadeleri atlar. Çalışacak kural her zaman `description` alanındadır.
 - Aynı brief her zaman aynı sonucu verir. Akışın görünmesi için parçalar arasında kısa, config'ten gelen bir bekleme vardır; testte sıfırdır.
 - Testler sıradaki yanıtı elle belirleyebilir: bozuk JSON, limit aşımı, ret, yarıda kesilme.
 
