@@ -83,7 +83,9 @@ Claude SQL değil, kapalı bir listeden seçilmiş koşullar üretir. Örnek bri
 
 - **Koşullar VE ile bağlanır.** "İstanbul veya Ankara" `in` ile ifade edilir. Farklı alanlar arasında VEYA desteklenmez; Claude bunu `unsupportedRequests` içinde bildirir, arayüz gösterir. Neden: Claude'un yapılandırılmış çıktısı özyinelemeli şema desteklemiyor ve düz liste daha kolay doğrulanıyor.
 - **Sınır:** En fazla 10 koşul.
-- **Alanlar:** şehir, son sepete ekleme, son satın alma, satın alma sayısı, toplam harcama, kayıt tarihi.
+- **Alanlar:** şehir, son sepete ekleme, son satın alma, satın alma sayısı, toplam harcama, kayıt tarihi. Satın alma sayısı ve toplam harcama bütün geçmişi kapsar.
+- **Şehir listesi** `users` tablosundaki şehirlerdir; listede olmayan şehir reddedilir.
+- **Gün** 24 saattir; tam sınırdaki kayıt aralığa dahildir. Hesaplama anından sonraki tarihli kayıt sayılmaz.
 - **`notWithinDays`** hiç satın almamış kişiyi de kapsar.
 - **`outcome`** üç değer alır: `segment`, `allUsers`, `needsClarification`. Boş koşul listesi "herkes" sayılmaz, reddedilir. `allUsers` arayüzde belirgin uyarı çıkarır.
 - **Kuralın okunur açıklamasını backend üretir**, Claude değil. Böylece insan, gerçekten çalışacak kuralı görür.

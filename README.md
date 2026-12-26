@@ -4,7 +4,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Proje iskeleti, veritabanı tabloları ve sahte kullanıcılar hazır. Kampanya akışı henüz yok.
+**Durum:** Proje iskeleti, veritabanı tabloları, sahte kullanıcılar ve segment motoru (kural doğrulama, kitle seçme ve kaydetme) hazır. Segment motorunu çağıran API ve arayüz henüz yok.
 
 ## Kurulum
 

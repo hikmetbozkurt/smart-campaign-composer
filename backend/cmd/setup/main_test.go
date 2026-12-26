@@ -2,7 +2,6 @@ package main
 
 import (
 	"log/slog"
-	"slices"
 	"testing"
 	"time"
 
@@ -11,8 +10,6 @@ import (
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/seed"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/testdatabase"
 )
-
-const abandonedCartDays = 30
 
 type tableCounts struct {
 	Users, IstanbulUsers, SMSConsents, EmailConsents, CartEvents, PurchaseEvents, ChannelLimits int
@@ -38,20 +35,6 @@ SELECT (SELECT count(*) FROM users),
        (SELECT count(*) FROM user_events WHERE event_type = 'purchase'),
        (SELECT count(*) FROM channel_limits)`
 
-const abandonedCartScenarioQuery = `
-SELECT u.email
-FROM users u
-JOIN LATERAL (
-    SELECT id, occurred_at FROM user_events
-    WHERE user_id = u.id AND event_type = 'cartAdded'
-    ORDER BY occurred_at DESC, id DESC LIMIT 1
-) cart ON cart.occurred_at >= $1::timestamptz - make_interval(days => $2)
-WHERE u.email = ANY ($3)
-  AND NOT EXISTS (
-    SELECT FROM user_events p
-    WHERE p.user_id = u.id AND p.event_type = 'purchase'
-      AND (p.occurred_at, p.id) > (cart.occurred_at, cart.id))`
-
 func TestPrepareDatabaseTwiceGivesTheSameSeed(t *testing.T) {
 	databaseURL := testdatabase.Create(t)
 	installTime := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
@@ -73,23 +56,5 @@ func TestPrepareDatabaseTwiceGivesTheSameSeed(t *testing.T) {
 		if counts != expectedCounts {
 			t.Errorf("counts = %+v, want %+v", counts, expectedCounts)
 		}
-	}
-
-	var scenarioEmails, expectedEmails []string
-	for _, scenario := range seed.CartScenarios() {
-		scenarioEmails = append(scenarioEmails, scenario.Email)
-		if scenario.IsCartAbandoned {
-			expectedEmails = append(expectedEmails, scenario.Email)
-		}
-	}
-	rows, _ := connection.Query(t.Context(), abandonedCartScenarioQuery, installTime, abandonedCartDays, scenarioEmails)
-	abandonedEmails, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		t.Fatalf("find abandoned carts: %v", err)
-	}
-	slices.Sort(expectedEmails)
-	slices.Sort(abandonedEmails)
-	if !slices.Equal(abandonedEmails, expectedEmails) {
-		t.Errorf("abandoned carts = %v, want %v", abandonedEmails, expectedEmails)
 	}
 }
