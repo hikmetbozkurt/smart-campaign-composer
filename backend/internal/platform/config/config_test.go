@@ -121,3 +121,64 @@ func TestLoadSetup(t *testing.T) {
 		t.Fatal("LoadSetup accepted an empty environment")
 	}
 }
+
+func validMockProviderEnvironment() map[string]string {
+	return map[string]string{
+		"HTTP_ADDRESS":                 ":8080",
+		"DATABASE_URL":                 "postgres://localhost/example",
+		"LOG_LEVEL":                    "info",
+		"READINESS_TIMEOUT":            "2s",
+		"SHUTDOWN_TIMEOUT":             "8s",
+		"STORE_TIMEOUT":                "5s",
+		"RATE_LIMIT_PER_SECOND":        "100",
+		"FAULT_DELAY_RATE":             "0.03",
+		"FAULT_UNAVAILABLE_RATE":       "0.02",
+		"FAULT_RATE_LIMITED_RATE":      "0",
+		"FAULT_DROP_AFTER_ACCEPT_RATE": "0.01",
+		"FAULT_DELAY":                  "3s",
+		"TEST_TOOLS_ENABLED":           "true",
+	}
+}
+
+func TestLoadMockProvider(t *testing.T) {
+	loaded, err := LoadMockProvider(lookupIn(validMockProviderEnvironment()))
+	if err != nil {
+		t.Fatalf("LoadMockProvider returned an error: %v", err)
+	}
+	expected := MockProviderConfig{
+		HTTPAddress:        ":8080",
+		DatabaseURL:        "postgres://localhost/example",
+		LogLevel:           slog.LevelInfo,
+		ReadinessTimeout:   2 * time.Second,
+		ShutdownTimeout:    8 * time.Second,
+		StoreTimeout:       5 * time.Second,
+		RateLimitPerSecond: 100,
+		FaultRates:         FaultRates{Delay: 0.03, Unavailable: 0.02, RateLimited: 0, DropAfterAccept: 0.01},
+		FaultDelay:         3 * time.Second,
+		HasTestTools:       true,
+	}
+	if loaded != expected {
+		t.Fatalf("LoadMockProvider = %+v, want %+v", loaded, expected)
+	}
+}
+
+func TestLoadMockProviderRejectsInvalidValues(t *testing.T) {
+	invalidValues := []struct{ name, value, expectedProblem string }{
+		{"FAULT_DELAY_RATE", "1.5", "FAULT_DELAY_RATE must be"},
+		{"FAULT_DELAY_RATE", "-0.1", "FAULT_DELAY_RATE must be"},
+		{"FAULT_DELAY_RATE", "NaN", "FAULT_DELAY_RATE must be"},
+		{"FAULT_DELAY_RATE", "", "FAULT_DELAY_RATE is required"},
+		{"FAULT_DELAY_RATE", "0.98", "together"},
+		{"TEST_TOOLS_ENABLED", "yes", "TEST_TOOLS_ENABLED must be"},
+		{"TEST_TOOLS_ENABLED", "", "TEST_TOOLS_ENABLED is required"},
+	}
+	for _, testCase := range invalidValues {
+		t.Run(testCase.name+"="+testCase.value, func(t *testing.T) {
+			environment := validMockProviderEnvironment()
+			environment[testCase.name] = testCase.value
+			if _, err := LoadMockProvider(lookupIn(environment)); err == nil || !strings.Contains(err.Error(), testCase.expectedProblem) {
+				t.Fatalf("error = %v, want one with %q", err, testCase.expectedProblem)
+			}
+		})
+	}
+}

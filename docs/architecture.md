@@ -199,6 +199,7 @@ Brief güvenilmeyen girdidir. Prompt'ta veri olarak ayrılır, ama güvenlik bun
 | `delivery_attempts` | gönderim, deneme no, sonuç, HTTP kodu, `Retry-After`, süre | unique (gönderim, deneme no) |
 | `channel_limits` | kanal, `next_slot_at`, `paused_until` | PK (kanal) |
 | `llm_responses` | anahtar (hash), doğrulanmış cevap, oluşma zamanı | PK (anahtar) |
+| `mock_provider.messages` | `Idempotency-Key`, provider mesaj no, kanal, adres, metin | PK (key); uygulama tablolarına bağ yok |
 
 Migration'lar `backend/migrations/` içindedir, yalnızca ileri gider.
 

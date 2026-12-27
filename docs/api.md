@@ -215,9 +215,30 @@ Yalnızca `worker` çağırır, dışarıya açılmaz.
 | --- | --- |
 | 202 `{ providerMessageId }` | Kabul edildi. Aynı key tekrar gelirse aynı yanıt, yeni mesaj yok |
 | 409 | Aynı key şu an işleniyor |
-| 422 | Geçersiz mesaj veya aynı key farklı gövdeyle geldi |
-| 429 ve `Retry-After` | Hız aşıldı; saniye veya HTTP tarihi |
+| 422 | Geçersiz mesaj, eksik key veya aynı key farklı gövdeyle geldi |
+| 429 ve `Retry-After` | Hız aşıldı, mesaj kabul edilmedi; saniye veya HTTP tarihi |
 | 503 | Geçici hata |
+| 500 | Beklenmeyen hata |
 | Yanıtsız kopma | Mesaj kabul edilmiş veya edilmemiş olabilir |
 
-Hata oranları config'ten gelir. Testler `POST /test/faults` ile sıradaki hatayı seçer, `GET /test/messages` ile kabul edilen mesajları okur. `/test` adresleri yalnızca test ortamında açıktır.
+Hata yanıtının gövdesi `{ code }` biçimindedir ve yalnızca okuyan kişi içindir; worker HTTP koduna göre karar verir.
+
+- **Hız sınırı** kanal başınadır ve herhangi bir 1 saniyelik aralıkta en fazla 100 isteği geçirir. Aynı key ile gelen tekrarlar da sayılır.
+- **Tarih biçimindeki `Retry-After`**, aynı yanıttaki `Date` header'ı ile karşılaştırılır.
+- **İstemci beklemeden ayrılırsa** işlem yarıda kesilmez: istek tam ulaştıysa ve bir hata seçilmediyse mesaj yine kabul edilir. O sırada aynı key ile gelen istek 409 alır.
+
+**Hatalar.** Normalde rastgele çıkar, oranları config'ten gelir (`compose.yaml` içindeki `FAULT_...` değerleri). Daha önce kabul edilmiş bir key'in tekrarı rastgele hata almaz, ilk yanıtı alır; yalnızca hız sınırı ve testin seçtiği hata ona da uygulanır.
+
+| `fault` | Davranış |
+| --- | --- |
+| `delay` | Mesajı `FAULT_DELAY` kadar geç kabul eder |
+| `unavailable` | 503, mesaj kabul edilmez |
+| `rateLimitedSeconds`, `rateLimitedDate` | 429, `Retry-After` saniye veya tarih |
+| `dropAfterAccept` | Mesajı kabul eder, yanıt vermeden bağlantıyı kapatır |
+
+**Test adresleri.** Yalnızca `TEST_TOOLS_ENABLED` değeri `true` iken açıktır, aksi halde 404 döner.
+
+| İstek | İş |
+| --- | --- |
+| `POST /test/faults` `{ fault }` | Sıraya bir hata ekler, 204 döner. İşlenen her mesaj sıradan bir hata alır; sıra boşsa oranlar geçerlidir |
+| `GET /test/messages` | Kabul edilen mesajlar: `{ messages: [{ idempotencyKey, providerMessageId, channel, to, subject, body, acceptedAt }] }` |

@@ -19,3 +19,8 @@ FROM alpine:3 AS setup
 COPY --from=build /bin/setup /bin/setup
 USER nobody
 ENTRYPOINT ["/bin/setup"]
+
+FROM alpine:3 AS mockprovider
+COPY --from=build /bin/mockprovider /bin/mockprovider
+USER nobody
+ENTRYPOINT ["/bin/mockprovider"]

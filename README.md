@@ -4,7 +4,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API ve arayüz hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay API'de hazırdır ve mesajları kuyruğa yazar; arayüzde onay düğmesi ve gönderim henüz yok.
+**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API ve arayüz hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay API'de hazırdır ve mesajları kuyruğa yazar. Mock provider ayrı servis olarak çalışır, ama kuyruktaki mesajları ona taşıyan worker ve arayüzdeki onay düğmesi henüz yok.
 
 ## Kurulum
 
@@ -72,6 +72,16 @@ Claude hata verirse API açık hata döner, mock LLM'e geçmez.
 ### Mock LLM'in sınırı
 
 Mock LLM şehir, sepete ekleme, satın alma ve süreyi anlar. Çeviremediği sayı, şehir veya "veya" için `clarificationQuestion` alanında soru sorar. Kelime kalıplarıyla çalıştığı için "VIP müşteri" gibi tanımadığı sözleri atlayabilir; çalışacak kuralı `description` alanından kontrol et.
+
+## Mock provider'ı deneme
+
+Mock provider gerçek SMS ve email servisinin yerine geçer, kimseye mesaj göndermez. Dışarıya port açmaz, bu yüzden istek container içinden atılır (Windows'ta Git Bash ile):
+
+```bash
+docker compose exec mockprovider wget -Y off -qO- --header "Idempotency-Key: deneme-1" --post-data '{"channel":"sms","to":"+905000000001","subject":null,"body":"Merhaba"}' http://127.0.0.1:8080/messages
+```
+
+Aynı komut ikinci kez çalışınca aynı `providerMessageId` döner, yeni mesaj oluşmaz. Ara sıra gelen gecikme, 503, 429 ve kopma bilerek üretilir; oranları `compose.yaml` içindeki `FAULT_...` değerleridir. Ayrıntı: [docs/api.md](docs/api.md) bölüm 8.
 
 ## Test
 

@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -21,9 +20,8 @@ import (
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/postgres"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/composer"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/config"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/httpserver"
 )
-
-const readHeaderTimeout = 5 * time.Second
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -69,28 +67,8 @@ func serve(ctx context.Context, settings config.Config, logger *slog.Logger, lis
 		composer.NewSegmentGenerator(model, answers, segmentLimits, logger),
 		composer.NewContentGenerator(model, answers, contentLimits, logger), time.Now)
 	httpapi.NewCampaignHandler(service, logger).RegisterRoutes(mux)
-	server := &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout}
-
-	serveResult := make(chan error, 1)
-	go func() { serveResult <- server.Serve(listener) }()
 	logger.Info("api started", "address", listener.Addr().String(), "llmMode", llmMode, "llmModel", llmModel)
-
-	select {
-	case err := <-serveResult:
-		return fmt.Errorf("serve http: %w", err)
-	case <-ctx.Done():
-	}
-
-	logger.Info("api is shutting down")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), settings.ShutdownTimeout)
-	defer cancel()
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("shut down http server: %w", err)
-	}
-	if err := <-serveResult; !errors.Is(err, http.ErrServerClosed) {
-		return fmt.Errorf("serve http: %w", err)
-	}
-	return nil
+	return httpserver.Serve(ctx, listener, mux, settings.ShutdownTimeout, logger)
 }
 
 type languageModel interface {

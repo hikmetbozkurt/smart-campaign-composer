@@ -54,6 +54,32 @@ type SetupConfig struct {
 	Timeout     time.Duration
 }
 
+// MockProviderConfig holds every setting the mock provider process needs.
+type MockProviderConfig struct {
+	HTTPAddress      string
+	DatabaseURL      string
+	LogLevel         slog.Level
+	ReadinessTimeout time.Duration
+	ShutdownTimeout  time.Duration
+	// StoreTimeout limits the database work of one message.
+	StoreTimeout time.Duration
+	// RateLimitPerSecond is for one channel.
+	RateLimitPerSecond int
+	FaultRates         FaultRates
+	// FaultDelay is how long a delayed message waits.
+	FaultDelay time.Duration
+	// HasTestTools opens the /test endpoints.
+	HasTestTools bool
+}
+
+// FaultRates are the shares of requests, from 0 to 1, that fail at random.
+type FaultRates struct {
+	Delay           float64
+	Unavailable     float64
+	RateLimited     float64
+	DropAfterAccept float64
+}
+
 // Load reads the api settings through lookupEnv (os.LookupEnv in production).
 // It reports every invalid setting at once.
 func Load(lookupEnv func(string) (string, bool)) (Config, error) {
@@ -96,6 +122,35 @@ func LoadSetup(lookupEnv func(string) (string, bool)) (SetupConfig, error) {
 	}
 	if err := reader.joinProblems(); err != nil {
 		return SetupConfig{}, err
+	}
+	return config, nil
+}
+
+// LoadMockProvider reads the mock provider settings in the same way as Load.
+func LoadMockProvider(lookupEnv func(string) (string, bool)) (MockProviderConfig, error) {
+	reader := envReader{lookupEnv: lookupEnv}
+	config := MockProviderConfig{
+		HTTPAddress:        reader.readString("HTTP_ADDRESS"),
+		DatabaseURL:        reader.readString("DATABASE_URL"),
+		LogLevel:           reader.readLogLevel("LOG_LEVEL"),
+		ReadinessTimeout:   reader.readPositiveDuration("READINESS_TIMEOUT"),
+		ShutdownTimeout:    reader.readPositiveDuration("SHUTDOWN_TIMEOUT"),
+		StoreTimeout:       reader.readPositiveDuration("STORE_TIMEOUT"),
+		RateLimitPerSecond: reader.readPositiveInteger("RATE_LIMIT_PER_SECOND"),
+		FaultRates: FaultRates{
+			Delay:           reader.readShare("FAULT_DELAY_RATE"),
+			Unavailable:     reader.readShare("FAULT_UNAVAILABLE_RATE"),
+			RateLimited:     reader.readShare("FAULT_RATE_LIMITED_RATE"),
+			DropAfterAccept: reader.readShare("FAULT_DROP_AFTER_ACCEPT_RATE"),
+		},
+		FaultDelay:   reader.readPositiveDuration("FAULT_DELAY"),
+		HasTestTools: reader.readBoolean("TEST_TOOLS_ENABLED"),
+	}
+	if rates := config.FaultRates; rates.Delay+rates.Unavailable+rates.RateLimited+rates.DropAfterAccept > 1 {
+		reader.problems = append(reader.problems, errors.New("the FAULT_*_RATE values together must be at most 1"))
+	}
+	if err := reader.joinProblems(); err != nil {
+		return MockProviderConfig{}, err
 	}
 	return config, nil
 }
@@ -168,4 +223,26 @@ func (r *envReader) readPositiveInteger(name string) int {
 		r.problems = append(r.problems, fmt.Errorf("%s must be a positive whole number", name))
 	}
 	return number
+}
+
+// readShare reads a number from 0 to 1.
+func (r *envReader) readShare(name string) float64 {
+	value := r.readString(name)
+	if value == "" {
+		return 0
+	}
+	share, err := strconv.ParseFloat(value, 64)
+	// Written this way, the check also refuses NaN.
+	if err != nil || !(share >= 0 && share <= 1) {
+		r.problems = append(r.problems, fmt.Errorf("%s must be a number from 0 to 1", name))
+	}
+	return share
+}
+
+func (r *envReader) readBoolean(name string) bool {
+	value := r.readString(name)
+	if value != "" && value != "true" && value != "false" {
+		r.problems = append(r.problems, fmt.Errorf("%s must be true or false", name))
+	}
+	return value == "true"
 }
