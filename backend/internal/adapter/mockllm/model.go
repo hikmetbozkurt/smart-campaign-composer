@@ -40,6 +40,9 @@ type segmentAnswer struct {
 	ClarificationQuestion *string             `json:"clarificationQuestion"`
 }
 
+// IdentifySegment implements composer.SegmentModel. Mock answers cost nothing, so they are not kept.
+func (m *Model) IdentifySegment(composer.SegmentRequest) string { return "" }
+
 // ProposeSegment implements composer.SegmentModel.
 func (m *Model) ProposeSegment(_ context.Context, request composer.SegmentRequest) ([]byte, error) {
 	brief := foldText(request.Brief)

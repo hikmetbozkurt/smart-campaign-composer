@@ -15,6 +15,9 @@ import (
 
 const fragmentCharacters = 8
 
+// IdentifyContent implements composer.ContentModel.
+func (m *Model) IdentifyContent(composer.ContentRequest) string { return "" }
+
 // StreamContent implements composer.ContentModel. It repeats only the discount of the brief, so it invents nothing.
 func (m *Model) StreamContent(ctx context.Context, request composer.ContentRequest, onFragment func(fragment string)) error {
 	answer, err := json.Marshal(writeTexts(request))

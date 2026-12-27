@@ -2,6 +2,7 @@ package content
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/delivery"
 )
@@ -27,6 +28,26 @@ func (c Content) Personalize(recipient Recipient) Texts {
 		EmailSubject: replacer.Replace(c.texts.EmailSubject),
 		EmailBody:    replacer.Replace(c.texts.EmailBody),
 	}
+}
+
+// VariableLength is the number of characters that a variable needs for the longest value.
+type VariableLength struct {
+	Variable string
+	Longest  int
+}
+
+// MeasureVariables tells the writer how much room every variable needs, without telling any value.
+func MeasureVariables(recipients []Recipient) []VariableLength {
+	lengths := make([]VariableLength, len(variables))
+	for i, variable := range variables {
+		lengths[i].Variable = variable
+	}
+	for _, recipient := range recipients {
+		for i, value := range []string{recipient.FirstName, recipient.LastName, recipient.City} {
+			lengths[i].Longest = max(lengths[i].Longest, utf8.RuneCountInString(value))
+		}
+	}
+	return lengths
 }
 
 // removeVariables leaves a space, so that the text around a variable does not grow together.

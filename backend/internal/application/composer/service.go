@@ -81,7 +81,7 @@ func (s *Service) ChangeBrief(ctx context.Context, campaignID string, version in
 }
 
 // GenerateSegment asks the LLM for a rule and stores it with its audience.
-// When the LLM fails, the previous segment stays.
+// A brief that already has a segment gets a new answer. When the LLM fails, the previous segment stays.
 func (s *Service) GenerateSegment(ctx context.Context, campaignID string, version int) (campaign.Campaign, error) {
 	draft, err := s.findEditable(ctx, campaignID, version)
 	if err != nil {
@@ -91,7 +91,7 @@ func (s *Service) GenerateSegment(ctx context.Context, campaignID string, versio
 	if err != nil {
 		return campaign.Campaign{}, err
 	}
-	rule, err := s.segmentGenerator.Generate(ctx, draft.Brief, cities)
+	rule, err := s.segmentGenerator.Generate(ctx, SegmentRequest{Brief: draft.Brief, Cities: cities}, draft.Segment != nil)
 	if err != nil {
 		return campaign.Campaign{}, fmt.Errorf("generate segment: %w", err)
 	}
@@ -124,7 +124,7 @@ func (s *Service) RefreshAudience(ctx context.Context, campaignID string, versio
 }
 
 // GenerateContent asks the LLM for the texts and stores them. The listener follows the writing.
-// When the LLM fails or ctx is cancelled, the previous content stays.
+// A campaign that already has texts gets a new answer. When the LLM fails or ctx is cancelled, the previous content stays.
 func (s *Service) GenerateContent(ctx context.Context, campaignID string, version int, listener ContentListener) (campaign.Campaign, error) {
 	draft, err := s.findEditable(ctx, campaignID, version)
 	if err != nil {
@@ -133,7 +133,8 @@ func (s *Service) GenerateContent(ctx context.Context, campaignID string, versio
 	if err := draft.CheckSegmentReady(); err != nil {
 		return campaign.Campaign{}, err
 	}
-	generated, err := s.contentGenerator.Generate(ctx, draft.Brief, *draft.Segment, listener)
+	request := ContentRequest{Brief: draft.Brief, Segment: *draft.Segment, Variables: content.MeasureVariables(draft.Recipients)}
+	generated, err := s.contentGenerator.Generate(ctx, request, draft.Content != nil, listener)
 	if err != nil {
 		return campaign.Campaign{}, fmt.Errorf("generate content: %w", err)
 	}

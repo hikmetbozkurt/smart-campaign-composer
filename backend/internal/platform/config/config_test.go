@@ -15,6 +15,15 @@ func validEnvironment() map[string]string {
 		"READINESS_TIMEOUT":       "2s",
 		"SHUTDOWN_TIMEOUT":        "10s",
 		"LLM_MAX_ATTEMPTS":        "3",
+		"LLM_SEGMENT_TIMEOUT":     "60s",
+		"LLM_CONTENT_TIMEOUT":     "120s",
+		"LLM_ANSWER_LIFETIME":     "168h",
+		"ANTHROPIC_BASE_URL":      "http://localhost",
+		"LLM_MODEL":               "example-model",
+		"LLM_MAX_TOKENS":          "16000",
+		"LLM_MAX_RETRIES":         "2",
+		"LLM_SEGMENT_EFFORT":      "medium",
+		"LLM_CONTENT_EFFORT":      "low",
 		"MOCK_LLM_FRAGMENT_DELAY": "40ms",
 	}
 }
@@ -27,21 +36,36 @@ func lookupIn(environment map[string]string) func(string) (string, bool) {
 }
 
 func TestLoadReadsEverySetting(t *testing.T) {
-	loaded, err := Load(lookupIn(validEnvironment()))
+	environment := validEnvironment()
+	environment["ANTHROPIC_API_KEY"] = " example-key\n"
+	loaded, err := Load(lookupIn(environment))
 	if err != nil {
 		t.Fatalf("Load returned an error: %v", err)
 	}
 	expected := Config{
-		HTTPAddress:          ":8080",
-		DatabaseURL:          "postgres://localhost/example",
-		LogLevel:             slog.LevelWarn,
-		ReadinessTimeout:     2 * time.Second,
-		ShutdownTimeout:      10 * time.Second,
-		LLMMaxAttempts:       3,
+		HTTPAddress:       ":8080",
+		DatabaseURL:       "postgres://localhost/example",
+		LogLevel:          slog.LevelWarn,
+		ReadinessTimeout:  2 * time.Second,
+		ShutdownTimeout:   10 * time.Second,
+		LLMMaxAttempts:    3,
+		LLMSegmentTimeout: time.Minute,
+		LLMContentTimeout: 2 * time.Minute,
+		LLMAnswerLifetime: 7 * 24 * time.Hour,
+		Claude: ClaudeConfig{
+			APIKey: "example-key", BaseURL: "http://localhost", Model: "example-model",
+			MaxTokens: 16000, MaxRetries: 2, SegmentEffort: "medium", ContentEffort: "low",
+		},
 		MockLLMFragmentDelay: 40 * time.Millisecond,
 	}
 	if loaded != expected {
 		t.Fatalf("Load = %+v, want %+v", loaded, expected)
+	}
+}
+
+func TestLoadWorksWithoutAnAPIKey(t *testing.T) {
+	if loaded, err := Load(lookupIn(validEnvironment())); err != nil || loaded.Claude.APIKey != "" {
+		t.Errorf("Load = %+v, %v", loaded, err)
 	}
 }
 
@@ -63,6 +87,8 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		"READINESS_TIMEOUT":       "0s",
 		"SHUTDOWN_TIMEOUT":        "soon",
 		"LLM_MAX_ATTEMPTS":        "0",
+		"LLM_MAX_TOKENS":          "many",
+		"LLM_CONTENT_EFFORT":      "huge",
 		"MOCK_LLM_FRAGMENT_DELAY": "-1s",
 	}
 	for name, value := range invalidValues {

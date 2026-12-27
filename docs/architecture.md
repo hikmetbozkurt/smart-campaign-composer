@@ -200,7 +200,7 @@ Brief güvenilmeyen girdidir. Prompt'ta veri olarak ayrılır, ama güvenlik bun
 | `channel_limits` | kanal, `next_slot_at`, `paused_until` | PK (kanal) |
 | `llm_responses` | anahtar (hash), doğrulanmış cevap, oluşma zamanı | PK (anahtar) |
 
-Migration'lar `backend/migrations/` içindedir, yalnızca ileri gider. `llm_responses` tablosu, onu kullanan kayıtlı cevap işiyle birlikte eklenir.
+Migration'lar `backend/migrations/` içindedir, yalnızca ileri gider.
 
 - **Kimlikler:** `campaigns` ve `deliveries` UUIDv7, `users` ve `user_events` sayıdır. UUID, veritabanı sıfırlansa da aynı `Idempotency-Key` değerinin tekrar üretilmesini önler.
 - **`channel_limits`** satırlarını migration oluşturur; bunlar seed verisi değildir.

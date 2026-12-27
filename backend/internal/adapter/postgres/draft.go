@@ -101,7 +101,7 @@ func readCampaign(ctx context.Context, tx pgx.Tx, campaignID string) (campaign.C
 		restored := content.Restore(content.Texts{SMSBody: *smsBody, EmailSubject: *emailSubject, EmailBody: *emailBody})
 		found.Content = &restored
 	}
-	if found.Content != nil && found.Audience != nil {
+	if found.Audience != nil {
 		if found.Recipients, err = readRecipients(ctx, tx, campaignID); err != nil {
 			return campaign.Campaign{}, err
 		}

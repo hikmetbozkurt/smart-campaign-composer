@@ -1,6 +1,6 @@
 # API Sözleşmesi
 
-**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment`, `audience`, `content`, `channels` ve `previews` endpoint'leri. Diğerleri tasarımdır.
+**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: `system`, kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment`, `audience`, `content`, `channels` ve `previews` endpoint'leri. Diğerleri tasarımdır.
 
 **Kampanyada henüz dönmeyen alanlar:** `approvedAt`, `scheduledAt` ve `audience.removedAtApproval`. `recentSimilarCampaign` uyarısı da henüz yok. Her biri kendi işiyle eklenir.
 
@@ -17,7 +17,7 @@
 
 | Yöntem ve adres | Gövde | Yanıt |
 | --- | --- | --- |
-| `GET /api/system` | | `{ llmMode, llmModel }`; `llmMode`: `mock` veya `claude` |
+| `GET /api/system` | | `{ llmMode, llmModel }`; `llmMode`: `mock` veya `claude`; mock için `llmModel` `null` olur |
 | `POST /api/campaigns` | `{ brief }` | 201, kampanya |
 | `GET /api/campaigns` | | `[{ id, status, brief, createdAt }]`, en yeni önce |
 | `GET /api/campaigns/{id}` | | Kampanya |
@@ -199,7 +199,8 @@ data: {"status":"sending","channels":{"sms":{"queued":410,"sending":12,"sent":42
 | 502 | `llmOutputInvalid`, `llmUnavailable` |
 | 500 | `internalError` |
 
-- `llmOutputInvalid`: 3 denemede geçerli çıktı alınamadı.
+- `llmOutputInvalid`: 3 denemede geçerli çıktı alınamadı veya cevap token sınırında kesildi.
+- `llmUnavailable`: Claude'a ulaşılamadı, key kabul edilmedi, cevap yarıda koptu veya süre doldu. Mock'a geçilmez.
 - Elle düzenlenen içerik limiti aşsa da **kaydedilir** ve onay kilitlenir. `contentInvalid` yalnızca boş alan, bilinmeyen değişken, SMS veya konuda satır sonu ve 5.000 karakteri aşan email metni içindir.
 - Kural veya kitle yokken ya da `needsClarification` beklerken içerik istemek, kural düzeltmek veya kitleyi yenilemek 422 `segmentRequired` döner.
 

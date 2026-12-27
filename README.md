@@ -4,7 +4,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API hazır. Gerçek Claude henüz bağlı değil, API her zaman mock LLM kullanır. Onay, gönderim ve arayüz henüz yok.
+**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay, gönderim ve arayüz henüz yok.
 
 ## Kurulum
 
@@ -49,6 +49,14 @@ Metin üretimi parça parça gelir (server-sent events). Son event `completed` i
 ```bash
 curl -N -X POST http://localhost:8081/api/campaigns/{id}/content -H "Content-Type: application/json" -d '{"version": 3}'
 ```
+
+### Gerçek Claude ile çalıştırma
+
+`.env.example` dosyasını `.env` adıyla kopyala, `ANTHROPIC_API_KEY` değerini yaz ve `docker compose up --build` ile yeniden aç. Hangisinin çalıştığı <http://localhost:8081/api/system> adresinde görünür. Her üretim ücretlidir; aynı brief 7 gün içinde yeni bir kampanyada tekrar gelirse kayıtlı cevap kullanılır. Kural veya metin zaten varken yapılan istek "yeniden üret" sayılır ve yeni cevap alır.
+
+Claude hata verirse API açık hata döner, mock LLM'e geçmez.
+
+### Mock LLM'in sınırı
 
 Mock LLM şehir, sepete ekleme, satın alma ve süreyi anlar. Çeviremediği sayı, şehir veya "veya" için `clarificationQuestion` alanında soru sorar. Kelime kalıplarıyla çalıştığı için "VIP müşteri" gibi tanımadığı sözleri atlayabilir; çalışacak kuralı `description` alanından kontrol et.
 

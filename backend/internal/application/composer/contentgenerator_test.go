@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/content"
-	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/segment"
 )
 
 const (
@@ -28,6 +27,8 @@ type scriptedWriter struct {
 	err           error
 	requests      []ContentRequest
 }
+
+func (w *scriptedWriter) IdentifyContent(request ContentRequest) string { return request.Brief }
 
 func (w *scriptedWriter) StreamContent(_ context.Context, request ContentRequest, onFragment func(string)) error {
 	w.requests = append(w.requests, request)
@@ -60,8 +61,14 @@ func (s *screen) String() string {
 
 func generateContent(t *testing.T, model *scriptedWriter) (content.Content, *screen, error) {
 	t.Helper()
+	return generateContentWith(t, model, &memoryStore{answers: map[string]string{}}, false)
+}
+
+func generateContentWith(t *testing.T, model *scriptedWriter, store AnswerStore, isNewAnswerWanted bool) (content.Content, *screen, error) {
+	t.Helper()
 	shown := &screen{texts: map[content.Field]string{}}
-	generated, err := NewContentGenerator(model, maxAttempts, slog.New(slog.DiscardHandler)).Generate(t.Context(), "brief", segment.Rule{}, shown)
+	generator := NewContentGenerator(model, store, testLimits, slog.New(slog.DiscardHandler))
+	generated, err := generator.Generate(t.Context(), ContentRequest{Brief: "brief"}, isNewAnswerWanted, shown)
 	return generated, shown, err
 }
 
@@ -110,5 +117,34 @@ func TestGenerateContentDoesNotRepeatAFailedRequest(t *testing.T) {
 		if _, _, err := generateContent(t, model); !errors.Is(err, expected) || len(model.requests) != 1 {
 			t.Errorf("error = %v after %d requests, want %v after one", err, len(model.requests), expected)
 		}
+	}
+}
+
+func TestGenerateContentShowsASavedAnswer(t *testing.T) {
+	const newContent = `{"smsBody": "yeni", "emailSubject": "yeni", "emailBody": "yeni"}`
+	store := &memoryStore{answers: map[string]string{}}
+	model := &scriptedWriter{answers: []string{validContent, newContent}, fragmentBytes: 5}
+	for _, step := range []struct {
+		isNewAnswerWanted bool
+		expectedRequests  int
+		expectedScreen    string
+	}{
+		{false, 1, expectedValidTexts},
+		{false, 1, expectedValidTexts},
+		{true, 2, "smsBody=yeni emailSubject=yeni emailBody=yeni"},
+		{false, 2, "smsBody=yeni emailSubject=yeni emailBody=yeni"},
+	} {
+		_, shown, err := generateContentWith(t, model, store, step.isNewAnswerWanted)
+		if err != nil || shown.String() != step.expectedScreen || len(model.requests) != step.expectedRequests {
+			t.Errorf("%+v: screen %q after %d requests, %v", step, shown, len(model.requests), err)
+		}
+	}
+}
+
+func TestGenerateContentAsksAgainAfterABrokenAnswer(t *testing.T) {
+	model := &scriptedWriter{err: ErrModelAnswerBroken}
+	_, shown, err := generateContent(t, model)
+	if !errors.Is(err, ErrModelOutputInvalid) || !slices.Equal(shown.restarts, []int{2, 3}) {
+		t.Errorf("error = %v, restarts %v", err, shown.restarts)
 	}
 }

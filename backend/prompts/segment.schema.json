@@ -1,0 +1,72 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["outcome", "conditions", "unsupportedRequests", "clarificationQuestion"],
+  "properties": {
+    "outcome": { "type": "string", "enum": ["segment", "allUsers", "needsClarification"] },
+    "conditions": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "operator", "values"],
+            "properties": {
+              "field": { "type": "string", "const": "city" },
+              "operator": { "type": "string", "enum": ["in", "notIn"] },
+              "values": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "enum": ["{cities}"] }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["event", "operator", "days"],
+            "properties": {
+              "event": { "type": "string", "enum": ["cartAdded", "purchase"] },
+              "operator": { "type": "string", "enum": ["withinDays", "notWithinDays"] },
+              "days": { "type": "integer" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["event", "operator", "subsequentEvent", "days"],
+            "properties": {
+              "event": { "type": "string", "const": "cartAdded" },
+              "operator": { "type": "string", "const": "latestWithoutSubsequentEvent" },
+              "subsequentEvent": { "type": "string", "const": "purchase" },
+              "days": { "type": "integer" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "operator", "value"],
+            "properties": {
+              "field": { "type": "string", "enum": ["purchaseCount", "totalSpent"] },
+              "operator": { "type": "string", "enum": ["atLeast", "atMost"] },
+              "value": { "type": "number" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["field", "operator", "days"],
+            "properties": {
+              "field": { "type": "string", "const": "registeredAt" },
+              "operator": { "type": "string", "enum": ["withinDays", "notWithinDays"] },
+              "days": { "type": "integer" }
+            }
+          }
+        ]
+      }
+    },
+    "unsupportedRequests": { "type": "array", "items": { "type": "string" } },
+    "clarificationQuestion": { "type": ["string", "null"] }
+  }
+}

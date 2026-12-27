@@ -27,10 +27,10 @@ type LimitCheck struct {
 func (c Content) CheckLimits(channels []delivery.Channel, recipients []Recipient) LimitReport {
 	var report LimitReport
 	if slices.Contains(channels, delivery.ChannelSMS) {
-		report.SMS = &LimitCheck{Limit: maxSMSCharacters}
+		report.SMS = &LimitCheck{Limit: MaxSMSCharacters}
 	}
 	if slices.Contains(channels, delivery.ChannelEmail) {
-		report.EmailSubject = &LimitCheck{Limit: maxEmailSubjectCharacters}
+		report.EmailSubject = &LimitCheck{Limit: MaxEmailSubjectCharacters}
 	}
 	for _, recipient := range recipients {
 		personalized := c.Personalize(recipient)

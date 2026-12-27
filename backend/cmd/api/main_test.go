@@ -17,25 +17,32 @@ import (
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/postgres"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/seed"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/config"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/fakeclaude"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/testdatabase"
 )
 
 const (
 	unreachableDatabaseURL = "postgres://nobody@127.0.0.1:1/none"
 	testTimeout            = 10 * time.Second
+	exampleBrief           = "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara " +
+		"%30 indirim hatırlatması gönder. Samimi ama kısa olsun."
 )
 
-func startServer(t *testing.T, databaseURL string) (address string, stop context.CancelFunc, serveResult <-chan error) {
+func startServer(t *testing.T, databaseURL string, claudeSettings config.ClaudeConfig) (address string, stop context.CancelFunc, serveResult <-chan error) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
 	settings := config.Config{
-		DatabaseURL:      databaseURL,
-		ReadinessTimeout: testTimeout,
-		ShutdownTimeout:  testTimeout,
-		LLMMaxAttempts:   1,
+		DatabaseURL:       databaseURL,
+		ReadinessTimeout:  testTimeout,
+		ShutdownTimeout:   testTimeout,
+		LLMMaxAttempts:    1,
+		LLMSegmentTimeout: testTimeout,
+		LLMContentTimeout: testTimeout,
+		LLMAnswerLifetime: time.Hour,
+		Claude:            claudeSettings,
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
@@ -55,7 +62,7 @@ func TestServeReportsReadinessAndShutsDown(t *testing.T) {
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			address, stop, serveResult := startServer(t, testCase.databaseURL)
+			address, stop, serveResult := startServer(t, testCase.databaseURL, config.ClaudeConfig{})
 			client := http.Client{Timeout: testTimeout}
 			response, err := client.Get(address + "/readyz")
 			if err != nil {
@@ -79,10 +86,8 @@ func TestServeReportsReadinessAndShutsDown(t *testing.T) {
 	}
 }
 
-// The path of the marketer on a clean installation, with the real wiring and the mock LLM.
-func TestExampleBriefFindsItsAudience(t *testing.T) {
-	const exampleBrief = "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara " +
-		"%30 indirim hatırlatması gönder. Samimi ama kısa olsun."
+func createSeededDatabase(t *testing.T) string {
+	t.Helper()
 	databaseURL := testdatabase.Create(t)
 	pool, err := pgxpool.New(t.Context(), databaseURL)
 	if err != nil {
@@ -96,7 +101,12 @@ func TestExampleBriefFindsItsAudience(t *testing.T) {
 	if _, err := postgres.NewSeedStore(pool).InsertIfEmpty(t.Context(), generate); err != nil {
 		t.Fatalf("InsertIfEmpty: %v", err)
 	}
-	address, _, _ := startServer(t, databaseURL)
+	return databaseURL
+}
+
+// The path of the marketer on a clean installation, with the real wiring and the mock LLM.
+func TestExampleBriefFindsItsAudience(t *testing.T) {
+	address, _, _ := startServer(t, createSeededDatabase(t), config.ClaudeConfig{})
 
 	var created struct{ ID string }
 	postJSON(t, address+"/api/campaigns", map[string]any{"brief": exampleBrief}, &created)
@@ -127,6 +137,81 @@ func TestExampleBriefFindsItsAudience(t *testing.T) {
 	if report := completed.LimitReport; report.SMS.Checked != 591 || report.EmailSubject.Checked != 676 ||
 		len(completed.ApprovalBlockers) != 0 || len(completed.Warnings) != 0 {
 		t.Errorf("completed campaign = %+v", completed)
+	}
+}
+
+// The same brief is paid once, "generate again" is paid again, and a failure never brings an answer of the mock.
+func TestClaudeIsAskedOnlyWhenItIsNeeded(t *testing.T) {
+	const (
+		ruleAnswer = `{"outcome": "segment", "conditions": [{"field": "city", "operator": "in", "values": ["Ankara"]}],
+			"unsupportedRequests": [], "clarificationQuestion": null}`
+		contentAnswer = `{"smsBody": "Merhaba {{first_name}}", "emailSubject": "Konu", "emailBody": "Metin"}`
+	)
+	answerWith := func(text string) fakeclaude.Reply {
+		return fakeclaude.Reply{Text: text, StopReason: fakeclaude.StopEndTurn}
+	}
+	server := fakeclaude.Start(t, answerWith(ruleAnswer), answerWith(contentAnswer), answerWith(contentAnswer),
+		fakeclaude.Reply{HTTPStatus: http.StatusServiceUnavailable})
+	address, _, _ := startServer(t, createSeededDatabase(t), config.ClaudeConfig{APIKey: "test-key", BaseURL: server.URL,
+		Model: "test-model", MaxTokens: 1000, MaxRetries: 1, SegmentEffort: "medium", ContentEffort: "low"})
+	expectRequests := func(expected int) {
+		t.Helper()
+		if requestCount := len(server.Requests()); requestCount != expected {
+			t.Fatalf("requests to Claude = %d, want %d", requestCount, expected)
+		}
+	}
+
+	var lastPath string
+	for range 2 {
+		var created struct{ ID string }
+		postJSON(t, address+"/api/campaigns", map[string]any{"brief": exampleBrief}, &created)
+		path := address + "/api/campaigns/" + created.ID
+		var generated struct {
+			Segment struct{ Description string }
+		}
+		postJSON(t, path+"/segment", map[string]any{"version": 1}, &generated)
+		if generated.Segment.Description != "Şehir: Ankara." {
+			t.Errorf("segment = %+v, want the one from Claude", generated)
+		}
+		streamText := postForText(t, path+"/content", map[string]any{"version": 2})
+		if !strings.Contains(streamText, "event: delta\n") || !strings.Contains(streamText, "event: completed\n") {
+			t.Errorf("content stream = %s", streamText)
+		}
+		expectRequests(2)
+		lastPath = path
+	}
+
+	postForText(t, lastPath+"/content", map[string]any{"version": 3})
+	expectRequests(3)
+
+	response, err := http.Post(lastPath+"/segment", "application/json", strings.NewReader(`{"version": 4}`))
+	if err != nil {
+		t.Fatalf("POST segment: %v", err)
+	}
+	defer response.Body.Close()
+	if body, _ := io.ReadAll(response.Body); response.StatusCode != http.StatusBadGateway || !strings.Contains(string(body), "llmUnavailable") {
+		t.Errorf("status %d, body %s, want llmUnavailable", response.StatusCode, body)
+	}
+	expectRequests(5)
+}
+
+func TestSystemTellsWhichLLMRuns(t *testing.T) {
+	expectedBodies := map[string]config.ClaudeConfig{
+		`{"llmMode":"mock","llmModel":null}`:           {},
+		`{"llmMode":"claude","llmModel":"test-model"}`: {APIKey: "test-key", BaseURL: "http://localhost", Model: "test-model"},
+	}
+	for expected, claudeSettings := range expectedBodies {
+		address, _, _ := startServer(t, unreachableDatabaseURL, claudeSettings)
+		client := http.Client{Timeout: testTimeout}
+		response, err := client.Get(address + "/api/system")
+		if err != nil {
+			t.Fatalf("GET /api/system: %v", err)
+		}
+		body, err := io.ReadAll(response.Body)
+		response.Body.Close()
+		if err != nil || strings.TrimSpace(string(body)) != expected {
+			t.Errorf("system = %s, %v, want %s", body, err, expected)
+		}
 	}
 }
 

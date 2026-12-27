@@ -11,10 +11,11 @@ import (
 	"unicode/utf8"
 )
 
+// The limits count Unicode characters after personalization, except for the email body.
 const (
-	maxSMSCharacters          = 160
-	maxEmailSubjectCharacters = 80
-	maxEmailBodyCharacters    = 5000
+	MaxSMSCharacters          = 160
+	MaxEmailSubjectCharacters = 80
+	MaxEmailBodyCharacters    = 5000
 
 	lineBreaks = "\n\r\u0085\u2028\u2029"
 )
@@ -102,8 +103,8 @@ func validateText(named FieldText) error {
 		return errors.New("must not contain the zero character")
 	}
 	if named.Field == FieldEmailBody {
-		if utf8.RuneCountInString(named.Text) > maxEmailBodyCharacters {
-			return fmt.Errorf("must have at most %d characters", maxEmailBodyCharacters)
+		if utf8.RuneCountInString(named.Text) > MaxEmailBodyCharacters {
+			return fmt.Errorf("must have at most %d characters", MaxEmailBodyCharacters)
 		}
 	} else if strings.ContainsAny(named.Text, lineBreaks) {
 		return errors.New("must not contain a line break")

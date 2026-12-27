@@ -38,7 +38,7 @@ type Campaign struct {
 	Segment  *segment.Rule
 	Audience *Audience
 	Content  *content.Content
-	// Recipients are the people of the audience, read only when there is a content to personalize.
+	// Recipients are the people of the audience. It is empty while there is no audience.
 	Recipients []content.Recipient
 	Channels   []delivery.Channel
 	CreatedAt  time.Time

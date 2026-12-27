@@ -117,6 +117,11 @@ func (c ruleContent) validate(knownCities []string) error {
 		if len(c.Conditions) > 0 {
 			return fmt.Errorf("%s must not have conditions", c.Outcome)
 		}
+		// "Everyone who likes coffee" must not become "everyone".
+		if c.Outcome == OutcomeAllUsers && len(c.UnsupportedRequests) > 0 {
+			return fmt.Errorf("%s must not have unsupportedRequests, use %s with a question instead",
+				OutcomeAllUsers, OutcomeNeedsClarification)
+		}
 		return nil
 	case OutcomeSegment:
 		if len(c.Conditions) == 0 || len(c.Conditions) > maxConditions {

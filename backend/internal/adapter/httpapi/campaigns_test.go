@@ -40,6 +40,8 @@ type fixedModel struct {
 	err    error
 }
 
+func (m *fixedModel) IdentifySegment(composer.SegmentRequest) string { return "" }
+
 func (m *fixedModel) ProposeSegment(context.Context, composer.SegmentRequest) ([]byte, error) {
 	return []byte(m.answer), m.err
 }
@@ -79,8 +81,10 @@ func newCampaignAPI(t *testing.T) *campaignAPI {
 	logger := slog.New(slog.DiscardHandler)
 	model := &fixedModel{answer: twoConditionsAnswer}
 	writer := &scriptedWriter{answers: []string{shortContent}}
+	answers := postgres.NewAnswerStore(pool, time.Hour)
+	limits := composer.GenerationLimits{MaxAttempts: 3, Timeout: time.Minute}
 	service := composer.NewService(postgres.NewCampaignStore(pool), postgres.NewAudienceStore(pool),
-		composer.NewSegmentGenerator(model, 3, logger), composer.NewContentGenerator(writer, 3, logger),
+		composer.NewSegmentGenerator(model, answers, limits, logger), composer.NewContentGenerator(writer, answers, limits, logger),
 		func() time.Time { return now })
 	mux := http.NewServeMux()
 	NewCampaignHandler(service, logger).RegisterRoutes(mux)

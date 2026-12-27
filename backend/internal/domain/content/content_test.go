@@ -43,7 +43,7 @@ func TestParseRejects(t *testing.T) {
 		"unopened variable":          `{"smsBody": "a", "emailSubject": "first_name}}", "emailBody": "c"}`,
 		"nested variable":            `{"smsBody": "{{{{city}}}}", "emailSubject": "b", "emailBody": "c"}`,
 		"text that cannot be stored": `{"smsBody": "a", "emailSubject": "b", "emailBody": "c\u0000"}`,
-		"too long email":             `{"smsBody": "a", "emailSubject": "b", "emailBody": "` + strings.Repeat("ş", maxEmailBodyCharacters+1) + `"}`,
+		"too long email":             `{"smsBody": "a", "emailSubject": "b", "emailBody": "` + strings.Repeat("ş", MaxEmailBodyCharacters+1) + `"}`,
 	}
 	for name, contentJSON := range testCases {
 		t.Run(name, func(t *testing.T) {

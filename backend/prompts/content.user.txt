@@ -1,0 +1,7 @@
+<brief>
+{brief}
+</brief>
+<audience>{audience}</audience>
+<variables>
+{variables}
+</variables>

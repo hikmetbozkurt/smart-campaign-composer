@@ -32,6 +32,8 @@ type scriptedWriter struct {
 	requestCount  int
 }
 
+func (w *scriptedWriter) IdentifyContent(composer.ContentRequest) string { return "" }
+
 func (w *scriptedWriter) StreamContent(ctx context.Context, _ composer.ContentRequest, onFragment func(string)) error {
 	answer := w.answers[min(w.requestCount, len(w.answers)-1)]
 	w.requestCount++
