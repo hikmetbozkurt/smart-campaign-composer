@@ -100,6 +100,49 @@ services:
       timeout: 3s
       retries: 30
 
+  # Sends the approved messages. The workers share the queue and the rate limit in the database.
+  worker:
+    build:
+      context: backend
+      target: worker
+    deploy:
+      replicas: 2
+    environment:
+      HTTP_ADDRESS: ":8080"
+      DATABASE_URL: postgres://composer:composer@postgres:5432/composer?pool_max_conns=10
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      READINESS_TIMEOUT: 2s
+      SHUTDOWN_TIMEOUT: 8s
+      STORE_TIMEOUT: 3s
+      # The last consent check before a message leaves. A withdrawal can come too late by this time at most.
+      FINAL_CHECK_TIMEOUT: 100ms
+      PROVIDER_URL: http://mockprovider:8080
+      PROVIDER_TIMEOUT: 5s
+      # For each channel, all workers together. The provider allows 100; late requests need the difference.
+      SEND_RATE_PER_SECOND: 90
+      SLOT_TOLERANCE: 100ms
+      CLAIM_BATCH_SIZE: 10
+      POLL_INTERVAL: 500ms
+      # A crashed worker's messages wait this long. Must be longer than one attempt with its database calls.
+      LEASE_DURATION: 30s
+      RETRY_MAX_ATTEMPTS: 5
+      RETRY_BASE_DELAY: 2s
+      RETRY_MAX_DELAY: 1m
+      # No new attempt later than this after the approval.
+      SEND_PERIOD: 1h
+    # Time to finish the requests that have begun.
+    stop_grace_period: 20s
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      mockprovider:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   web:
     build: frontend
     ports:

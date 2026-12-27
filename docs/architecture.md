@@ -259,17 +259,18 @@ stateDiagram-v2
 
 ### 6.3 İzin
 
-İzin iki kez kontrol edilir: onayda kitle oluşurken ve her denemeden hemen önce, hız sınırı beklemesi bittikten sonra.
+İzin iki kez kontrol edilir: onayda kitle oluşurken ve her denemeden hemen önce, hız sınırı beklemesi bittikten sonra. İkinci kontrol iki adımdır: deneme kaydedilirken ve provider bağlantısı hazır olduktan sonra, mesajın gövdesi yazılmadan hemen önce. İzin çekildiyse, kanal durduysa veya son kontrol zamanında yanıt vermediyse deneme silinir, mesaj kuyruğa döner.
 
 - Onaydan sonra izin çekilirse gönderim `skipped` olur, nedeni kaydedilir.
 - Önceki deneme belirsizse yeniden gönderilmez, durum `unknown` kalır; mesaj gitmiş olabilir.
-- HTTP isteği çıktıktan sonra çekilen izin o mesajı durduramaz. Bu milisaniyelik pencere kabul edilir.
+- **Kalan pencere:** Son sorgunun okuması ile gövdenin yazılması arasında çekilen izin o mesajı durduramaz; 429 molası için de aynısı geçerlidir. Bağlantı kurma süresi bu pencereye girmez. Sorgunun yanıtı en fazla `FINAL_CHECK_TIMEOUT` (100 ms) beklenir, üst sınırı bu belirler; yanıttan sonra yalnızca gövdenin yazılması kalır. Sıfıra inmez, çünkü veritabanı ile provider tek transaction paylaşamaz.
+- **Sınır:** Gövdeden önce başlıklar yola çıkmış olabilir. Gövdesi yarım kalan isteği provider mesaj olarak kabul edemez.
 
 ### 6.4 Hız sınırı
 
-Kanal başına tek satır (`channel_limits`), bütün worker'lar için sıradaki gönderim zamanını tutar. Worker aldığı iş kadar ardışık slot ayırır ve her mesajı kendi slotunda yollar. Worker sayısı artınca toplam hız değişmez.
+Kanal başına tek satır (`channel_limits`), bütün worker'lar için sıradaki gönderim zamanını tutar. Worker aldığı iş kadar ardışık slot ayırır ve her mesajı kendi slotunda yollar. Kuyruktan tek seferde en fazla 10 mesaj alır (config) ve son slotu gelince yenilerini ister. Worker sayısı artınca toplam hız değişmez.
 
-- **Varsayılan hız saniyede 90.** Slotlar tam 100'e ayarlanırsa ağ gecikmesi mesajları sıkıştırıp sınırı aşabilir. 100 ms'den fazla geciken slot kullanılmaz, yenisi alınır.
+- **Varsayılan hız saniyede 90.** Slotlar tam 100'e ayarlanırsa ağ gecikmesi mesajları sıkıştırıp sınırı aşabilir. 100 ms'den fazla geciken slot kullanılmaz: mesaj deneme sayılmadan kuyruğa döner ve yeni slot alır. Gecikme, veritabanı yanıtının yolda geçirdiği süre de sayılarak ölçülür.
 - **429 önceden ayrılmış slotları da durdurur.** 429 alan worker `paused_until` değerini yazar. Her worker, slotu gelince ve isteği yollamadan hemen önce bu değeri okur; mola varsa slotunu kullanmaz, mesajı mola sonuna bırakır ve sonra yeni slot alır. Yeni slotlar mola bitmeden verilmez. Yalnızca 429 yazıldığı anda ağa çıkmış istekler geri çağrılamaz.
 - **HTTP istemcisinin otomatik tekrarı kapalıdır.** Go, `Idempotency-Key` taşıyan isteği kopan bağlantıda kendiliğinden yeniden yollar ve hız sınırını atlar. İstek gövdesi yeniden okunamaz verilir (`GetBody = nil`); bütün tekrarlar kuyruktan geçer.
 - SMS ve email ayrı sınıra ve ayrı worker havuzuna sahiptir; biri durursa diğeri devam eder.
@@ -280,17 +281,20 @@ Kanal başına tek satır (`channel_limits`), bütün worker'lar için sıradaki
 | Yanıt | Anlamı | Davranış |
 | --- | --- | --- |
 | 2xx | Kabul edildi | `sent` |
-| 429 | Kabul edilmedi, hız aşıldı | Bütün kanal `Retry-After` kadar durur; deneme hakkı harcanmaz |
+| 429 | Kabul edilmedi, hız aşıldı | Bütün kanal `Retry-After` kadar, bu değer yoksa normal bekleme kadar durur; deneme hakkı harcanmaz. Mesajın kendi süresi dolmuş olsa da kanal durur |
 | Bağlantı hiç kurulamadı (reddedildi, DNS hatası) | Provider'a kesin ulaşmadı | Artan bekleme ve jitter; en fazla 5 deneme |
 | 5xx, bağlantı kurulduktan sonra timeout veya kopma | Sonuç belirsiz | Aynı key ile, artan bekleme ve jitter; en fazla 5 deneme |
-| 409 | Aynı key hâlâ işleniyor | Aynı key ile kısa bekleme sonrası tekrar |
-| Diğer 4xx | Kalıcı hata | `failed`, tekrar yok |
+| 409 | Aynı key hâlâ işleniyor, sonuç belirsiz | Aynı key ile, artan bekleme ve jitter; 5 denemeye sayılır |
+| 3xx ve diğer 4xx | Kalıcı hata | Tekrar yok: `failed`, önceki deneme belirsizse `unknown` |
 
+- **Bekleme** 2 saniyeden başlar, her hatada ikiye katlanır, en fazla 1 dakikadır (config). Bunun yarısı sabit, yarısı rastgeledir. 5 deneme böylece 15 ile 30 saniye arasına yayılır.
 - **`Retry-After`** saniye veya HTTP tarihi olabilir. Tarih, yanıttaki `Date` header'ına göre hesaplanır; saat farkı sonucu bozmaz. Eksik, geçersiz veya geçmişteyse normal bekleme uygulanır.
-- Bekleme hiçbir zaman `Retry-After` değerinden kısa olmaz. Her gönderimin bir son tarihi vardır (varsayılan 1 saat); süre buna sığmıyorsa erken denemek yerine gönderim sonlandırılır.
+- Bekleme hiçbir zaman `Retry-After` değerinden kısa olmaz. Her gönderimin bir son tarihi vardır (varsayılan 1 saat); süre buna sığmıyorsa erken denemek yerine gönderim sonlandırılır. Son tarih yalnızca tekrarları sınırlar: worker'lar uzun süre kapalı kalsa da hiç denenmemiş mesaj ilk denemesini alır.
 - Haklar veya süre bittiğinde, herhangi bir denemenin sonucu belirsiz kaldıysa durum `unknown` olur. Hiçbir deneme provider'a ulaşmadıysa veya hepsi kesin reddedildiyse `failed` olur.
-- Sınır, isteğe bir bağlantı atanıp atanmadığıdır (`httptrace.GotConn`). Bağlantı varsa ihtiyatlı davranılır ve sonuç belirsiz sayılır.
+- **Sonucu yazılmamış deneme** (worker çöktü) belirsiz sayılır ve hakkı harcar. Beşinci denemede çöken işi devralan worker yeniden göndermez, durum `unknown` olur.
+- Sınır, mesaj gövdesinin yazılmaya başlayıp başlamadığıdır. HTTP istemcisi gövdeyi ancak bağlantı hazırken okur. Başladıysa ihtiyatlı davranılır ve sonuç belirsiz sayılır.
 - Kapanışta worker yeni iş almaz, süren istekleri bitirir, göndermediklerini kuyruğa bırakır.
+- **`status_reason`** son durumun nedenidir: `consentWithdrawn`, `attemptsExhausted`, `deadlineExceeded` veya `rejected`.
 
 ### 6.6 Kanıt
 
@@ -307,7 +311,7 @@ Bu bölümün çekirdek SQL'i ve HTTP davranışı 25 Aralık 2026'da atılacak 
 
 **Denemenin yakaladığı hata:** İlk sürümde varış saniyede 104'e çıktı. Neden, Go HTTP istemcisinin `Idempotency-Key` taşıyan isteği bağlantı kopunca hız sınırına sormadan kendiliğinden tekrarlamasıydı. Çözüm bölüm 6.4'tedir.
 
-Prototip repoda değildir; aynı senaryolar `make test` içinde kalıcı test olarak yazılacak.
+Prototip repoda değildir; aynı senaryoların kalıcı testleri `backend/cmd/worker/main_test.go` ve `backend/internal/adapter/postgres` içindedir, `make test` ile çalışır.
 
 ### 6.7 Zamanlanmış gönderim
 

@@ -91,7 +91,8 @@ func (h *Handler) receiveMessage(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusConflict, codeInProgress)
 		return
 	}
-	defer h.keysInProgress.Delete(idempotencyKey)
+	releaseKey := sync.OnceFunc(func() { h.keysInProgress.Delete(idempotencyKey) })
+	defer releaseKey()
 
 	// From here on the work finishes even when the client leaves: a real provider does not take a message back.
 	ctx := context.WithoutCancel(r.Context())
@@ -124,6 +125,8 @@ func (h *Handler) receiveMessage(w http.ResponseWriter, r *http.Request) {
 		h.logger.ErrorContext(r.Context(), "could not accept a message", "error", err)
 		h.writeError(w, http.StatusInternalServerError, codeInternalError)
 	case fault == FaultDropAfterAccept:
+		// The client may repeat the request as soon as the connection closes, and must then get its first answer.
+		releaseKey()
 		h.dropConnection(w)
 	default:
 		h.writeJSON(w, http.StatusAccepted, acceptedResponse{ProviderMessageID: providerMessageID})

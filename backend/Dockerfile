@@ -24,3 +24,8 @@ FROM alpine:3 AS mockprovider
 COPY --from=build /bin/mockprovider /bin/mockprovider
 USER nobody
 ENTRYPOINT ["/bin/mockprovider"]
+
+FROM alpine:3 AS worker
+COPY --from=build /bin/worker /bin/worker
+USER nobody
+ENTRYPOINT ["/bin/worker"]

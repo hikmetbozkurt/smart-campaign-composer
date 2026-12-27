@@ -182,3 +182,65 @@ func TestLoadMockProviderRejectsInvalidValues(t *testing.T) {
 		})
 	}
 }
+
+func validWorkerEnvironment() map[string]string {
+	return map[string]string{
+		"HTTP_ADDRESS":         ":8080",
+		"DATABASE_URL":         "postgres://localhost/example",
+		"LOG_LEVEL":            "info",
+		"READINESS_TIMEOUT":    "2s",
+		"SHUTDOWN_TIMEOUT":     "8s",
+		"STORE_TIMEOUT":        "3s",
+		"FINAL_CHECK_TIMEOUT":  "50ms",
+		"PROVIDER_URL":         "http://localhost",
+		"PROVIDER_TIMEOUT":     "5s",
+		"SEND_RATE_PER_SECOND": "90",
+		"SLOT_TOLERANCE":       "100ms",
+		"CLAIM_BATCH_SIZE":     "10",
+		"POLL_INTERVAL":        "500ms",
+		"LEASE_DURATION":       "30s",
+		"RETRY_MAX_ATTEMPTS":   "4",
+		"RETRY_BASE_DELAY":     "2s",
+		"RETRY_MAX_DELAY":      "1m",
+		"SEND_PERIOD":          "1h",
+	}
+}
+
+func TestLoadWorker(t *testing.T) {
+	loaded, err := LoadWorker(lookupIn(validWorkerEnvironment()))
+	if err != nil {
+		t.Fatalf("LoadWorker returned an error: %v", err)
+	}
+	expected := WorkerConfig{
+		HTTPAddress:       ":8080",
+		DatabaseURL:       "postgres://localhost/example",
+		LogLevel:          slog.LevelInfo,
+		ReadinessTimeout:  2 * time.Second,
+		ShutdownTimeout:   8 * time.Second,
+		StoreTimeout:      3 * time.Second,
+		FinalCheckTimeout: 50 * time.Millisecond,
+		ProviderURL:       "http://localhost",
+		ProviderTimeout:   5 * time.Second,
+		SendRatePerSecond: 90,
+		SlotTolerance:     100 * time.Millisecond,
+		ClaimBatchSize:    10,
+		PollInterval:      500 * time.Millisecond,
+		LeaseDuration:     30 * time.Second,
+		Retry:             RetryConfig{MaxAttempts: 4, BaseDelay: 2 * time.Second, MaxDelay: time.Minute, SendPeriod: time.Hour},
+	}
+	if loaded != expected {
+		t.Fatalf("LoadWorker = %+v, want %+v", loaded, expected)
+	}
+
+	_, err = LoadWorker(lookupIn(nil))
+	for name := range validWorkerEnvironment() {
+		if err == nil || !strings.Contains(err.Error(), name+" is required") {
+			t.Errorf("error does not mention missing %s: %v", name, err)
+		}
+	}
+	environment := validWorkerEnvironment()
+	environment["LEASE_DURATION"] = "11s"
+	if _, err := LoadWorker(lookupIn(environment)); err == nil || !strings.Contains(err.Error(), "LEASE_DURATION") {
+		t.Errorf("error for a lease shorter than an attempt = %v", err)
+	}
+}

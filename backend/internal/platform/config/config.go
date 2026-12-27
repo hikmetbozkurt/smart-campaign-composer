@@ -80,6 +80,42 @@ type FaultRates struct {
 	DropAfterAccept float64
 }
 
+// WorkerConfig holds every setting the worker process needs.
+type WorkerConfig struct {
+	HTTPAddress      string
+	DatabaseURL      string
+	LogLevel         slog.Level
+	ReadinessTimeout time.Duration
+	ShutdownTimeout  time.Duration
+	// StoreTimeout limits each database call for a delivery.
+	StoreTimeout time.Duration
+	// FinalCheckTimeout limits the last consent check. It is the longest time in which a withdrawal can come too late.
+	FinalCheckTimeout time.Duration
+	ProviderURL       string
+	ProviderTimeout   time.Duration
+	// SendRatePerSecond is for one channel and is shared by all workers.
+	SendRatePerSecond int
+	// SlotTolerance is how late a request may leave after its turn in the rate limit.
+	SlotTolerance time.Duration
+	// ClaimBatchSize is how many deliveries a worker takes from the queue at once.
+	ClaimBatchSize int
+	// PollInterval is the wait when the queue is empty.
+	PollInterval time.Duration
+	// LeaseDuration is how long a delivery waits for a worker that stopped without a word.
+	LeaseDuration time.Duration
+	Retry         RetryConfig
+}
+
+// RetryConfig holds the limits for sending one message again.
+type RetryConfig struct {
+	// MaxAttempts counts the first attempt too.
+	MaxAttempts int
+	BaseDelay   time.Duration
+	MaxDelay    time.Duration
+	// SendPeriod is how long after its due time a message may be tried again.
+	SendPeriod time.Duration
+}
+
 // Load reads the api settings through lookupEnv (os.LookupEnv in production).
 // It reports every invalid setting at once.
 func Load(lookupEnv func(string) (string, bool)) (Config, error) {
@@ -151,6 +187,41 @@ func LoadMockProvider(lookupEnv func(string) (string, bool)) (MockProviderConfig
 	}
 	if err := reader.joinProblems(); err != nil {
 		return MockProviderConfig{}, err
+	}
+	return config, nil
+}
+
+// LoadWorker reads the worker settings in the same way as Load.
+func LoadWorker(lookupEnv func(string) (string, bool)) (WorkerConfig, error) {
+	reader := envReader{lookupEnv: lookupEnv}
+	config := WorkerConfig{
+		HTTPAddress:       reader.readString("HTTP_ADDRESS"),
+		DatabaseURL:       reader.readString("DATABASE_URL"),
+		LogLevel:          reader.readLogLevel("LOG_LEVEL"),
+		ReadinessTimeout:  reader.readPositiveDuration("READINESS_TIMEOUT"),
+		ShutdownTimeout:   reader.readPositiveDuration("SHUTDOWN_TIMEOUT"),
+		StoreTimeout:      reader.readPositiveDuration("STORE_TIMEOUT"),
+		FinalCheckTimeout: reader.readPositiveDuration("FINAL_CHECK_TIMEOUT"),
+		ProviderURL:       reader.readString("PROVIDER_URL"),
+		ProviderTimeout:   reader.readPositiveDuration("PROVIDER_TIMEOUT"),
+		SendRatePerSecond: reader.readPositiveInteger("SEND_RATE_PER_SECOND"),
+		SlotTolerance:     reader.readPositiveDuration("SLOT_TOLERANCE"),
+		ClaimBatchSize:    reader.readPositiveInteger("CLAIM_BATCH_SIZE"),
+		PollInterval:      reader.readPositiveDuration("POLL_INTERVAL"),
+		LeaseDuration:     reader.readPositiveDuration("LEASE_DURATION"),
+		Retry: RetryConfig{
+			MaxAttempts: reader.readPositiveInteger("RETRY_MAX_ATTEMPTS"),
+			BaseDelay:   reader.readPositiveDuration("RETRY_BASE_DELAY"),
+			MaxDelay:    reader.readPositiveDuration("RETRY_MAX_DELAY"),
+			SendPeriod:  reader.readPositiveDuration("SEND_PERIOD"),
+		},
+	}
+	// After the last renewal of the lease come the request and up to two database calls.
+	if len(reader.problems) == 0 && config.LeaseDuration <= config.ProviderTimeout+2*config.StoreTimeout {
+		reader.problems = append(reader.problems, errors.New("LEASE_DURATION must be longer than PROVIDER_TIMEOUT and two STORE_TIMEOUT together"))
+	}
+	if err := reader.joinProblems(); err != nil {
+		return WorkerConfig{}, err
 	}
 	return config, nil
 }

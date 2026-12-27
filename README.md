@@ -4,7 +4,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API ve arayüz hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay API'de hazırdır ve mesajları kuyruğa yazar. Mock provider ayrı servis olarak çalışır, ama kuyruktaki mesajları ona taşıyan worker ve arayüzdeki onay düğmesi henüz yok.
+**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API ve arayüz hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay API'de hazırdır; onaylanan mesajları iki worker kuyruktan alıp mock provider'a gönderir. Arayüzdeki onay düğmesi ve canlı takip ekranı henüz yok.
 
 ## Kurulum
 
@@ -51,11 +51,22 @@ Aşağıdaki istekler Postman ile de gönderilebilir. Bütün endpoint'ler [docs
 
 `{id}` ilk yanıttadır. Her değişiklik `version` değerini bir artırır; sonraki istekte son yanıttaki değer gönderilir. Temiz kurulumda bu brief 791 kişi bulur.
 
-Onay `version` değerini artırmaz. Onaylanan kampanya artık değiştirilemez, mesajları kuyrukta bekler. Kuyruğa bakmak için:
+Onay `version` değerini artırmaz. Onaylanan kampanya artık değiştirilemez ve gönderim hemen başlar. İlerlemeyi görmek için:
 
 ```bash
-docker compose exec postgres psql -U composer -c "SELECT channel, status, count(*) FROM deliveries GROUP BY 1, 2"
+docker compose exec postgres psql -U composer -c "SELECT channel, status, status_reason, count(*) FROM deliveries GROUP BY 1, 2, 3 ORDER BY 1, 2"
 ```
+
+| `status` | Anlamı |
+| --- | --- |
+| `queued` | Sırada veya tekrar denenmeyi bekliyor |
+| `sending` | Bir worker'ın elinde |
+| `sent` | Provider kabul etti |
+| `skipped` | İzin onaydan sonra çekildi, gönderilmedi |
+| `failed` | Gitmediği kesin |
+| `unknown` | Yanıt alınamadı, gitmiş olabilir |
+
+Örnek brief'in 1.267 mesajı 10 ile 30 saniye arasında biter: her kanal saniyede en fazla 90 mesaj yollar, ara sıra gelen 429 bütün kanalı kısa süre durdurur, hata alan mesajlar da beklenip yeniden denenir. Hız, deneme sayısı ve bekleme süreleri `compose.yaml` içindeki `worker` servisindedir. Bir worker çökerse elindeki mesajları 30 saniye sonra diğeri devralır.
 
 Metin üretimi parça parça gelir (server-sent events). Son event `completed` ise kampanya kaydedilmiştir; limit raporu `limitReport`, onayı durduran nedenler `approvalBlockers` alanındadır. Akışı terminalde görmek için:
 
