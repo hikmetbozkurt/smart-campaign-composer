@@ -179,4 +179,4 @@ Claude yalnızca öneri üretir. Backend çıktıyı doğrular, insan onaylar, w
 | [DECISIONS.md](DECISIONS.md) | Onaylanan kararlar ve nedenleri |
 | [CLAUDE.md](CLAUDE.md) | Kod yazan ajanın kuralları |
 
-`docs/reviews/`, `.codex/` ve `.agents/`, salt okunur AI reviewer'ların tanımı ve engelleridir.
+`docs/reviews/`, `.codex/` ve `.agents/`, salt okunur AI reviewer'ların tanımı ve engelleridir. `.agents/` altındaki Antigravity engeli şu an kapalıdır.

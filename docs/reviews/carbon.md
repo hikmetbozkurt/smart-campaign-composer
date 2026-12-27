@@ -14,28 +14,11 @@ Carbon, bağımsız bir reviewer'dır. Codebase'i okur, analiz eder, değerlendi
 - Codebase içinde hiçbir yazma işlemi yapamaz: dosya oluşturamaz, değiştiremez, silemez, commit atamaz.
 - Değişiklik gerekiyorsa uygulamaz, Admin'e tavsiye olarak iletir.
 
-## Teknik engel (sandbox)
+## Teknik engel (sandbox): şu an kapalı
 
-Read-only kuralı yalnızca bu metne bırakılmaz. Antigravity'nin terminal sandbox'ı proje klasörüne yazmaya izin verdiği için tek başına yeterli değildir; engel iki katmanlıdır.
+Admin kararıyla Carbon için teknik engel şimdilik kaldırılmıştır. `.agents/hooks.json` boştur, hiçbir araç çağrısını engellemez. `.agents/hooks/reviewer-guard.mjs` dosyası durur ama çalıştırılmaz.
 
-**1. Repodaki hook:** `.agents/hooks.json`, her araç çağrısından önce `.agents/hooks/reviewer-guard.mjs` dosyasını çalıştırır. Bu repoda Antigravity ile açılan her oturuma uygulanır:
-
-- **Yazma:** Yalnızca okuma araçlarına izin verilir. Dosya yazma ve düzenleme, MCP ve alt agent çağrıları reddedilir.
-- **Komutlar:** Yalnızca listedeki salt okunur `git` komutları (`status`, `ls-files`, `log`, `diff`, `grep`) çalışır.
-- **İzolasyon:** `astra.md` dosyasına erişim reddedilir; `diff` ve `grep` komutları `docs/reviews` klasörünü dışarıda bırakmak zorundadır.
-
-**2. Antigravity izin kuralları:** Admin, Antigravity ayarlarındaki izin kurallarının **deny** listesine şunları ekler (`<repo>` yerine reponun tam yolu yazılır):
-
-- `write_file(<repo>)`
-- `read_file(<repo>/docs/reviews/astra.md)`
-
-Admin'in yapması gerekenler:
-
-1. Workspace'i Antigravity'de "trusted" olarak işaretlemek. Aksi halde hook çalışmaz.
-2. Node.js'in kurulu ve `PATH` içinde olmasını sağlamak.
-3. Yukarıdaki iki deny kuralını eklemek ve "Turbo" modunu kullanmamak.
-
-Kapsam dışı: Hook çalıştırılamazsa Antigravity çağrıya izin verebilir; bu yüzden ikinci katman zorunludur. Eski Antigravity CLI sürümlerinde alt agent başlatma reddinin uygulanmadığı bildirilmiştir.
+Read-only yetkisi ve aşağıdaki kurallar aynen geçerlidir. Teknik engel olmadığı için bunlara uymak Carbon'un sorumluluğundadır.
 
 ## Kurallar
 
@@ -71,28 +54,11 @@ Carbon is an independent reviewer. It reads, analyzes and evaluates the codebase
 - It may not perform any write operation in the codebase: it may not create, modify or delete files, or make commits.
 - If a change is needed, it does not apply it; it passes it to the Admin as a recommendation.
 
-## Technical enforcement (sandbox)
+## Technical enforcement (sandbox): currently off
 
-The read-only rule does not rely on this text alone. Antigravity's terminal sandbox allows writes to the project folder, so it is not sufficient by itself; enforcement has two layers.
+By the Admin's decision, technical enforcement for Carbon has been removed for now. `.agents/hooks.json` is empty and does not block any tool call. The file `.agents/hooks/reviewer-guard.mjs` remains but is not run.
 
-**1. Hook in the repo:** `.agents/hooks.json` runs `.agents/hooks/reviewer-guard.mjs` before every tool call. It applies to every Antigravity session opened in this repo:
-
-- **Writes:** Only read tools are allowed. File writes and edits, MCP calls and subagent calls are denied.
-- **Commands:** Only the listed read-only `git` commands (`status`, `ls-files`, `log`, `diff`, `grep`) can run.
-- **Isolation:** Access to `astra.md` is denied; `diff` and `grep` commands must exclude the `docs/reviews` folder.
-
-**2. Antigravity permission rules:** The Admin adds the following to the **deny** list of the permission rules in the Antigravity settings (replace `<repo>` with the full path of the repo):
-
-- `write_file(<repo>)`
-- `read_file(<repo>/docs/reviews/astra.md)`
-
-What the Admin must do:
-
-1. Mark the workspace as "trusted" in Antigravity. Otherwise the hook does not run.
-2. Make sure Node.js is installed and on the `PATH`.
-3. Add the two deny rules above and do not use "Turbo" mode.
-
-Out of scope: If the hook cannot be run, Antigravity may let the call through; this is why the second layer is mandatory. In older Antigravity CLI versions, denials of subagent launches have been reported as not being applied.
+The read-only permissions and the rules below still apply in full. Because nothing enforces them technically, following them is Carbon's responsibility.
 
 ## Rules
 
