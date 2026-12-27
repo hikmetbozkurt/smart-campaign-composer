@@ -51,6 +51,10 @@ var (
 			`|\d+(?:\s*-\s*\d+)?\s*(?:yas|years?\s+old\b)`)
 	numberPattern = regexp.MustCompile(`\d+(?:[.,]\d+)*`)
 
+	englishPattern         = regexp.MustCompile(`\b(?:the|who|users|customers|everyone|send|with|off)\b`)
+	percentDiscountPattern = regexp.MustCompile(`%\s*(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s*(?:%|percent\b)|\byuzde\s+(\d+)`)
+	amountDiscountPattern  = regexp.MustCompile(`(\d+(?:[.,]\d+)*)\s*(?:tl|lira)\w*\s+(?:degerinde\s+)?(?:indirim|kupon)`)
+
 	channelChoicePattern = regexp.MustCompile(
 		`\b(?:sms|e-?mail|e-?posta|mail)\w*\s+(?:veya|ya da|or)\s+(?:sms|e-?mail|e-?posta|mail)`)
 	alternativePattern = regexp.MustCompile(`\b(?:veya|ya da|yahut|or)\b`)

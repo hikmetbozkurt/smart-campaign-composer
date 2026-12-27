@@ -1,6 +1,6 @@
 # AI Katmanı Tasarımı
 
-**Durum:** Segment için LLM arayüzü, backend kontrolleri, yeniden isteme ve mock LLM hazır. Gerçek Claude istemcisi, prompt'lar, içerik üretimi ve eval henüz tasarımdır; prompt'lar gerçek Claude ile denenmedi ve eval sonuçlarına göre değişebilir.
+**Durum:** Segment ve içerik için LLM arayüzü, backend kontrolleri, yeniden isteme, metin akışı ve mock LLM hazır. Gerçek Claude istemcisi, prompt'lar, kayıtlı cevap ve eval henüz tasarımdır; prompt'lar gerçek Claude ile denenmedi ve eval sonuçlarına göre değişebilir.
 
 Bu dosya Claude'a ne gönderildiğini, ne beklendiğini ve çıktının nasıl kontrol edildiğini anlatır. Genel mimari `docs/architecture.md` bölüm 4'tedir.
 
@@ -252,7 +252,7 @@ Kullanıcı mesajı:
 
 ### 4.4 Stream
 
-Backend, gelen JSON parçalarını okuyan küçük bir ayrıştırıcı kullanır. Yalnızca bilinen üç alanın metnini iletir ve bölünmüş kaçış dizilerini (`\u015f` gibi) tamamlanana kadar bekletir. Ekrandaki akış önizlemedir; kaydedilen metin, sonda doğrulanan tam JSON'dan gelir.
+Backend, her parçadan sonra eldeki yarım JSON'u kapatıp okur ve yeni gelen metni iletir. Yalnızca bilinen üç alanın metnini iletir ve bölünmüş kaçış dizilerini (`\u015f` gibi) tamamlanana kadar bekletir. Ekrandaki akış önizlemedir; kaydedilen metin, sonda doğrulanan tam JSON'dan gelir.
 
 ### 4.5 Sayı ve link uyarısı
 
@@ -307,6 +307,7 @@ Son satırdaki risk tam kapanmaz. Brief'te geçmeyen link ve sayı için uyarı 
 - Claude istemcisiyle aynı arayüzü uygular ve ham JSON parçaları döner. Doğrulama kodu ikisi için de aynıdır.
 - Şehir, süre, sepet, satın alma ve indirim oranını brief'ten basit kurallarla çıkarır. Anlamadığı brief'te `needsClarification` döner, uydurmaz. Harcama, alışveriş sayısı ve kayıt tarihini anlamaz; bunları atlarsa kitle sessizce genişleyeceği için soru sorar. Süre, indirim, tarih veya yaş olmayan sayıda, farklı koşullar arasındaki "veya"da ve bilinmeyen şehirde de sorar.
 - **Sınır:** Kelime kalıplarıyla çalışır, tanımadığı her sözü fark etmez. "VIP müşteri" veya "yeni üye" gibi ifadeleri atlar. Çalışacak kural her zaman `description` alanındadır.
+- İçeriği hazır cümlelerden kurar, Türkçe veya İngilizce. Brief'ten yalnızca indirimi alır; ton, link ve diğer ayrıntıları kullanmaz. Sepet hatırlatmasını yalnızca kuralda terk edilmiş sepet koşulu varsa yazar; brief'te sepet kelimesinin geçmesi yetmez.
 - Aynı brief her zaman aynı sonucu verir. Akışın görünmesi için parçalar arasında kısa, config'ten gelen bir bekleme vardır; testte sıfırdır.
 - Testler sıradaki yanıtı elle belirleyebilir: bozuk JSON, limit aşımı, ret, yarıda kesilme.
 

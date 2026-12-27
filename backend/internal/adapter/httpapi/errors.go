@@ -7,6 +7,8 @@ import (
 
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/composer"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/campaign"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/content"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/delivery"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/segment"
 )
 
@@ -39,12 +41,20 @@ var apiErrors = []apiError{
 	{campaign.ErrSegmentMissing, http.StatusUnprocessableEntity, "segmentRequired", messageSegmentRequired},
 	{segment.ErrChangeNotAllowed, http.StatusUnprocessableEntity, "conditionChangeNotAllowed", messageConditionChangeNotAllowed},
 	{segment.ErrInvalidRule, http.StatusUnprocessableEntity, "conditionInvalid", messageConditionInvalid},
+	{content.ErrInvalid, http.StatusUnprocessableEntity, "contentInvalid", messageContentInvalid},
+	{delivery.ErrChannelsInvalid, http.StatusUnprocessableEntity, "channelsInvalid", messageChannelsInvalid},
 	{composer.ErrModelRefused, http.StatusUnprocessableEntity, "llmRefused", messageLLMRefused},
 	{composer.ErrModelOutputInvalid, http.StatusBadGateway, "llmOutputInvalid", messageLLMOutputInvalid},
 	{composer.ErrModelUnavailable, http.StatusBadGateway, "llmUnavailable", messageLLMUnavailable},
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
+	httpStatus, response := describeError(r, logger, err)
+	writeJSON(w, logger, httpStatus, response)
+}
+
+// describeError hides the internal details of err from the marketer and logs an unexpected one.
+func describeError(r *http.Request, logger *slog.Logger, err error) (int, errorResponse) {
 	response := internalError
 	for _, known := range apiErrors {
 		if errors.Is(err, known.cause) {
@@ -55,5 +65,5 @@ func writeError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err
 	if response.httpStatus >= http.StatusInternalServerError {
 		logger.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 	}
-	writeJSON(w, logger, response.httpStatus, errorResponse{errorDetail{Code: response.code, Message: response.message}})
+	return response.httpStatus, errorResponse{errorDetail{Code: response.code, Message: response.message}}
 }

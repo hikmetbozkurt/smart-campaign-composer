@@ -12,7 +12,7 @@ var knownCities = []string{"Ankara", "Diyarbakır", "Eskişehir", "İstanbul", "
 
 func proposeRule(t *testing.T, brief string) segment.Rule {
 	t.Helper()
-	answer, err := NewModel().ProposeSegment(t.Context(), composer.SegmentRequest{Brief: brief, Cities: knownCities})
+	answer, err := NewModel(0).ProposeSegment(t.Context(), composer.SegmentRequest{Brief: brief, Cities: knownCities})
 	if err != nil {
 		t.Fatalf("ProposeSegment: %v", err)
 	}

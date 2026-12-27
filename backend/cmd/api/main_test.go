@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,9 +108,37 @@ func TestExampleBriefFindsItsAudience(t *testing.T) {
 	if audience := generated.Audience; audience.Matched != 791 || audience.SMS != 591 || audience.Email != 676 {
 		t.Errorf("audience = %+v, want 791 people, 591 by SMS and 676 by email", audience)
 	}
+
+	streamText := postForText(t, address+"/api/campaigns/"+created.ID+"/content", map[string]any{"version": 2})
+	_, completedJSON, isCompleted := strings.Cut(streamText, "event: completed\ndata: ")
+	if !isCompleted || strings.Count(streamText, "event: delta\n") < 10 {
+		t.Fatalf("content stream = %s", streamText)
+	}
+	var completed struct {
+		LimitReport struct {
+			SMS, EmailSubject struct{ Checked, Exceeding int }
+		}
+		ApprovalBlockers []string
+		Warnings         []any
+	}
+	if err := json.Unmarshal([]byte(completedJSON), &completed); err != nil {
+		t.Fatalf("read the completed campaign: %v", err)
+	}
+	if report := completed.LimitReport; report.SMS.Checked != 591 || report.EmailSubject.Checked != 676 ||
+		len(completed.ApprovalBlockers) != 0 || len(completed.Warnings) != 0 {
+		t.Errorf("completed campaign = %+v", completed)
+	}
 }
 
 func postJSON(t *testing.T, address string, request, result any) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(postForText(t, address, request)), result); err != nil {
+		t.Fatalf("read the response of %s: %v", address, err)
+	}
+}
+
+// postForText returns the whole response as text.
+func postForText(t *testing.T, address string, request any) string {
 	t.Helper()
 	body, err := json.Marshal(request)
 	if err != nil {
@@ -120,10 +150,9 @@ func postJSON(t *testing.T, address string, request, result any) {
 		t.Fatalf("POST %s: %v", address, err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode >= http.StatusBadRequest {
-		t.Fatalf("POST %s: status %d", address, response.StatusCode)
+	responseText, err := io.ReadAll(response.Body)
+	if err != nil || response.StatusCode >= http.StatusBadRequest {
+		t.Fatalf("POST %s: status %d, %v", address, response.StatusCode, err)
 	}
-	if err := json.NewDecoder(response.Body).Decode(result); err != nil {
-		t.Fatalf("read the response of %s: %v", address, err)
-	}
+	return string(responseText)
 }

@@ -74,13 +74,24 @@ func readColumn[Value any](t *testing.T, pool *pgxpool.Pool, query string, argum
 	return values
 }
 
+// audienceOf makes the audience comparable: the database returns the time in the local zone.
+func audienceOf(stored campaign.Campaign) campaign.Audience {
+	if stored.Audience == nil {
+		return campaign.Audience{}
+	}
+	audience := *stored.Audience
+	audience.CalculatedAt = audience.CalculatedAt.UTC()
+	return audience
+}
+
 func TestSaveSegmentFindsAbandonedCarts(t *testing.T) {
 	pool := createMigratedPool(t)
 	store := createCampaign(t, pool, seed.Generate(installTime))
-	audience, err := store.SaveSegment(t.Context(), campaignID, 1, parseRule(t, exampleRuleJSON), installTime)
+	saved, err := store.SaveSegment(t.Context(), campaignID, 1, parseRule(t, exampleRuleJSON), installTime)
 	if err != nil {
 		t.Fatalf("SaveSegment: %v", err)
 	}
+	audience := audienceOf(saved)
 	if audience != exampleAudience {
 		t.Errorf("audience = %+v, want %+v", audience, exampleAudience)
 	}
@@ -151,10 +162,10 @@ func TestSaveSegmentSupportsEveryCondition(t *testing.T) {
 				t.Errorf("selected users = %v, want %v", userIDs, testCase.expected)
 			}
 			rule := parseSingleConditionRule(t, testCase.condition)
-			audience, err := store.SaveSegment(t.Context(), campaignID, i+1, rule, installTime)
+			saved, err := store.SaveSegment(t.Context(), campaignID, i+1, rule, installTime)
 			expected := campaign.Audience{Matched: len(testCase.expected), CalculatedAt: installTime}
-			if err != nil || audience != expected {
-				t.Errorf("SaveSegment = %+v, %v, want %+v", audience, err, expected)
+			if err != nil || audienceOf(saved) != expected {
+				t.Errorf("SaveSegment = %+v, %v, want %+v", saved.Audience, err, expected)
 			}
 		})
 	}
@@ -211,9 +222,9 @@ func TestSaveSegmentSelectsEveryoneOnlyWhenAskedTo(t *testing.T) {
 		t.Errorf("error for an empty rule = %v, want ErrInvalidRule", err)
 	}
 	allUsers := parseRule(t, `{"outcome": "allUsers", "conditions": [], "unsupportedRequests": []}`)
-	audience, err := store.SaveSegment(t.Context(), campaignID, 1, allUsers, installTime)
-	if err != nil || audience.Matched != seed.UserCount {
-		t.Errorf("audience of everyone = %+v, %v", audience, err)
+	saved, err := store.SaveSegment(t.Context(), campaignID, 1, allUsers, installTime)
+	if err != nil || saved.Audience.Matched != seed.UserCount {
+		t.Errorf("audience of everyone = %+v, %v", saved.Audience, err)
 	}
 }
 
@@ -232,14 +243,14 @@ func TestRefreshAudienceUsesCurrentData(t *testing.T) {
 		t.Fatalf("insert purchase: %v", err)
 	}
 
-	audience, err := store.RefreshAudience(t.Context(), campaignID, 2, refreshTime)
+	refreshed, err := store.RefreshAudience(t.Context(), campaignID, 2, refreshTime)
 	if err != nil {
 		t.Fatalf("RefreshAudience: %v", err)
 	}
 	expected := campaign.Audience{
 		Matched: exampleAudience.Matched - 1, SMS: exampleAudience.SMS - 1, Email: exampleAudience.Email - 1, CalculatedAt: refreshTime,
 	}
-	if audience != expected {
+	if audience := audienceOf(refreshed); audience != expected {
 		t.Errorf("audience = %+v, want %+v", audience, expected)
 	}
 	savedCount := readColumn[int](t, pool, "SELECT count(*) FROM campaign_audience WHERE campaign_id = $1", campaignID)[0]

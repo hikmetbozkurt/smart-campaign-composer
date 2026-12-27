@@ -45,9 +45,10 @@ func (m *fixedModel) ProposeSegment(context.Context, composer.SegmentRequest) ([
 }
 
 type campaignAPI struct {
-	mux   *http.ServeMux
-	model *fixedModel
-	pool  *pgxpool.Pool
+	mux    *http.ServeMux
+	model  *fixedModel
+	writer *scriptedWriter
+	pool   *pgxpool.Pool
 }
 
 // newCampaignAPI has two customers: one in Ankara with both consents, one in İzmir with none.
@@ -77,11 +78,13 @@ func newCampaignAPI(t *testing.T) *campaignAPI {
 
 	logger := slog.New(slog.DiscardHandler)
 	model := &fixedModel{answer: twoConditionsAnswer}
+	writer := &scriptedWriter{answers: []string{shortContent}}
 	service := composer.NewService(postgres.NewCampaignStore(pool), postgres.NewAudienceStore(pool),
-		composer.NewSegmentGenerator(model, 3, logger), func() time.Time { return now })
+		composer.NewSegmentGenerator(model, 3, logger), composer.NewContentGenerator(writer, 3, logger),
+		func() time.Time { return now })
 	mux := http.NewServeMux()
 	NewCampaignHandler(service, logger).RegisterRoutes(mux)
-	return &campaignAPI{mux: mux, model: model, pool: pool}
+	return &campaignAPI{mux: mux, model: model, writer: writer, pool: pool}
 }
 
 func (a *campaignAPI) request(method, path, body string) *httptest.ResponseRecorder {

@@ -58,8 +58,10 @@ func serve(ctx context.Context, settings config.Config, logger *slog.Logger, lis
 
 	mux := http.NewServeMux()
 	httpapi.NewHealthHandler(pool, settings.ReadinessTimeout, logger).RegisterRoutes(mux)
-	generator := composer.NewSegmentGenerator(mockllm.NewModel(), settings.LLMMaxAttempts, logger)
-	service := composer.NewService(postgres.NewCampaignStore(pool), postgres.NewAudienceStore(pool), generator, time.Now)
+	model := mockllm.NewModel(settings.MockLLMFragmentDelay)
+	service := composer.NewService(postgres.NewCampaignStore(pool), postgres.NewAudienceStore(pool),
+		composer.NewSegmentGenerator(model, settings.LLMMaxAttempts, logger),
+		composer.NewContentGenerator(model, settings.LLMMaxAttempts, logger), time.Now)
 	httpapi.NewCampaignHandler(service, logger).RegisterRoutes(mux)
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout}
 

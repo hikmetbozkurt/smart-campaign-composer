@@ -14,3 +14,41 @@ const (
 	unsupportedGender = "Cinsiyete göre seçim"
 	unsupportedAge    = "Yaşa göre seçim"
 )
+
+// contentTexts are the sentences of one language. Every %s is the discount of the brief.
+type contentTexts struct {
+	percentFormat string
+	cartReason    string
+	generalReason string
+	offer         string
+	offerSubject  string
+	cartSubject   string
+	otherSubject  string
+	smsFormat     string
+	emailFormat   string
+}
+
+var (
+	turkishTexts = contentTexts{
+		percentFormat: "%%%s",
+		cartReason:    "Sepetindeki ürünler seni bekliyor.",
+		generalReason: "Seni aramızda görmekten mutluyuz.",
+		offer:         " %s indirim fırsatını kaçırma!",
+		offerSubject:  "{{first_name}}, %s indirim seni bekliyor",
+		cartSubject:   "{{first_name}}, sepetin seni bekliyor",
+		otherSubject:  "{{first_name}}, sana bir mesajımız var",
+		smsFormat:     "Merhaba {{first_name}}! %s",
+		emailFormat:   "Merhaba {{first_name}},\n\n%s\n\nGörüşmek üzere!",
+	}
+	englishTexts = contentTexts{
+		percentFormat: "%s%%",
+		cartReason:    "The items in your cart are waiting for you.",
+		generalReason: "We are happy to have you with us.",
+		offer:         " Do not miss your %s discount!",
+		offerSubject:  "{{first_name}}, your %s discount is waiting",
+		cartSubject:   "{{first_name}}, your cart is waiting",
+		otherSubject:  "{{first_name}}, we have a message for you",
+		smsFormat:     "Hi {{first_name}}! %s",
+		emailFormat:   "Hi {{first_name}},\n\n%s\n\nSee you soon!",
+	}
+)

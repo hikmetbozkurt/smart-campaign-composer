@@ -41,6 +41,7 @@ services:
       READINESS_TIMEOUT: 2s
       SHUTDOWN_TIMEOUT: 8s
       LLM_MAX_ATTEMPTS: 3
+      MOCK_LLM_FRAGMENT_DELAY: 40ms
     ports:
       - "127.0.0.1:${API_PORT:-8081}:8080"
     depends_on:

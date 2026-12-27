@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/composer"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/segment"
@@ -23,11 +24,13 @@ var unitDays = map[string]int{
 // Model reads a brief with fixed rules. The same brief always gives the same answer.
 // It knows cities, carts, purchases and periods. It asks a question about numbers, alternatives and
 // places that it cannot turn into a condition, but it does not notice every word that it does not know.
-type Model struct{}
+type Model struct {
+	fragmentDelay time.Duration
+}
 
-// NewModel creates a Model.
-func NewModel() *Model {
-	return &Model{}
+// NewModel creates a Model. fragmentDelay is the pause between two pieces of streamed text.
+func NewModel(fragmentDelay time.Duration) *Model {
+	return &Model{fragmentDelay: fragmentDelay}
 }
 
 type segmentAnswer struct {

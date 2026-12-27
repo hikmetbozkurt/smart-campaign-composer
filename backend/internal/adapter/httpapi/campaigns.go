@@ -3,11 +3,13 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 	"uuid"
 
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/composer"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/campaign"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/content"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/delivery"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/segment"
 )
@@ -32,6 +34,10 @@ func (h *CampaignHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/campaigns/{id}/segment", h.generateSegment)
 	mux.HandleFunc("PATCH /api/campaigns/{id}/segment", h.changeSegment)
 	mux.HandleFunc("POST /api/campaigns/{id}/audience", h.refreshAudience)
+	mux.HandleFunc("POST /api/campaigns/{id}/content", h.generateContent)
+	mux.HandleFunc("PUT /api/campaigns/{id}/content", h.changeContent)
+	mux.HandleFunc("PUT /api/campaigns/{id}/channels", h.changeChannels)
+	mux.HandleFunc("GET /api/campaigns/{id}/previews", h.listPreviews)
 }
 
 type createRequest struct {
@@ -52,6 +58,16 @@ type conditionsRequest struct {
 	Conditions []segment.Condition `json:"conditions"`
 }
 
+type contentRequest struct {
+	versionRequest
+	content.Texts
+}
+
+type channelsRequest struct {
+	versionRequest
+	Channels []delivery.Channel `json:"channels"`
+}
+
 func (v versionRequest) isVersionGiven() bool { return v.Version > 0 }
 
 type campaignSummary struct {
@@ -62,14 +78,18 @@ type campaignSummary struct {
 }
 
 type campaignResponse struct {
-	ID        string             `json:"id"`
-	Version   int                `json:"version"`
-	Status    campaign.Status    `json:"status"`
-	Brief     string             `json:"brief"`
-	Segment   *segmentResponse   `json:"segment"`
-	Audience  *audienceResponse  `json:"audience"`
-	Channels  []delivery.Channel `json:"channels"`
-	CreatedAt time.Time          `json:"createdAt"`
+	ID               string                     `json:"id"`
+	Version          int                        `json:"version"`
+	Status           campaign.Status            `json:"status"`
+	Brief            string                     `json:"brief"`
+	Segment          *segmentResponse           `json:"segment"`
+	Audience         *audienceResponse          `json:"audience"`
+	Content          *content.Texts             `json:"content"`
+	LimitReport      *content.LimitReport       `json:"limitReport"`
+	ApprovalBlockers []campaign.ApprovalBlocker `json:"approvalBlockers"`
+	Warnings         []content.Warning          `json:"warnings"`
+	Channels         []delivery.Channel         `json:"channels"`
+	CreatedAt        time.Time                  `json:"createdAt"`
 }
 
 type segmentResponse struct {
@@ -85,6 +105,25 @@ type audienceResponse struct {
 	SMS          int       `json:"sms"`
 	Email        int       `json:"email"`
 	CalculatedAt time.Time `json:"calculatedAt"`
+}
+
+// previewResponse has no text for a channel that is closed or that the person gave no consent for.
+type previewResponse struct {
+	UserID    int64         `json:"userId"`
+	FirstName string        `json:"firstName"`
+	LastName  string        `json:"lastName"`
+	City      string        `json:"city"`
+	SMS       *smsPreview   `json:"sms"`
+	Email     *emailPreview `json:"email"`
+}
+
+type smsPreview struct {
+	Body string `json:"body"`
+}
+
+type emailPreview struct {
+	Subject string `json:"subject"`
+	Body    string `json:"body"`
 }
 
 func (h *CampaignHandler) createCampaign(w http.ResponseWriter, r *http.Request) {
@@ -164,6 +203,68 @@ func (h *CampaignHandler) refreshAudience(w http.ResponseWriter, r *http.Request
 	h.writeCampaign(w, r, http.StatusOK, refreshed, err)
 }
 
+func (h *CampaignHandler) generateContent(w http.ResponseWriter, r *http.Request) {
+	var request versionRequest
+	campaignID, err := readChange(w, r, &request)
+	if err != nil {
+		writeError(w, r, h.logger, err)
+		return
+	}
+	stream := &contentStream{writer: w, logger: h.logger}
+	generated, err := h.service.GenerateContent(r.Context(), campaignID, request.Version, stream)
+	switch {
+	case err == nil:
+		stream.send(eventCompleted, newCampaignResponse(generated))
+	case r.Context().Err() != nil:
+		// The browser is gone: nobody reads an answer, and leaving the page is not a failure.
+	case stream.isStarted:
+		_, failure := describeError(r, h.logger, err)
+		stream.send(eventFailed, failure)
+	default:
+		writeError(w, r, h.logger, err)
+	}
+}
+
+func (h *CampaignHandler) changeContent(w http.ResponseWriter, r *http.Request) {
+	var request contentRequest
+	campaignID, err := readChange(w, r, &request)
+	if err != nil {
+		writeError(w, r, h.logger, err)
+		return
+	}
+	changed, err := h.service.ChangeContent(r.Context(), campaignID, request.Version, request.Texts)
+	h.writeCampaign(w, r, http.StatusOK, changed, err)
+}
+
+func (h *CampaignHandler) changeChannels(w http.ResponseWriter, r *http.Request) {
+	var request channelsRequest
+	campaignID, err := readChange(w, r, &request)
+	if err != nil {
+		writeError(w, r, h.logger, err)
+		return
+	}
+	changed, err := h.service.ChangeChannels(r.Context(), campaignID, request.Version, request.Channels)
+	h.writeCampaign(w, r, http.StatusOK, changed, err)
+}
+
+func (h *CampaignHandler) listPreviews(w http.ResponseWriter, r *http.Request) {
+	campaignID, err := readCampaignID(r)
+	if err != nil {
+		writeError(w, r, h.logger, err)
+		return
+	}
+	previews, err := h.service.ListPreviews(r.Context(), campaignID)
+	if err != nil {
+		writeError(w, r, h.logger, err)
+		return
+	}
+	response := make([]previewResponse, len(previews))
+	for i, preview := range previews {
+		response[i] = newPreviewResponse(preview)
+	}
+	writeJSON(w, h.logger, http.StatusOK, response)
+}
+
 // readChange reads a request that changes a campaign: its id from the path, its version from the body.
 func readChange(w http.ResponseWriter, r *http.Request, request interface{ isVersionGiven() bool }) (string, error) {
 	campaignID, err := readCampaignID(r)
@@ -188,20 +289,21 @@ func readCampaignID(r *http.Request) (string, error) {
 	return campaignID.String(), nil
 }
 
-func (h *CampaignHandler) writeCampaign(w http.ResponseWriter, r *http.Request, httpStatus int, content campaign.Campaign, err error) {
+func (h *CampaignHandler) writeCampaign(w http.ResponseWriter, r *http.Request, httpStatus int, stored campaign.Campaign, err error) {
 	if err != nil {
 		writeError(w, r, h.logger, err)
 		return
 	}
-	writeJSON(w, h.logger, httpStatus, newCampaignResponse(content))
+	writeJSON(w, h.logger, httpStatus, newCampaignResponse(stored))
 }
 
-func newCampaignResponse(content campaign.Campaign) campaignResponse {
+func newCampaignResponse(stored campaign.Campaign) campaignResponse {
 	response := campaignResponse{
-		ID: content.ID, Version: content.Version, Status: content.Status, Brief: content.Brief,
-		Channels: content.Channels, CreatedAt: content.CreatedAt.UTC(),
+		ID: stored.ID, Version: stored.Version, Status: stored.Status, Brief: stored.Brief,
+		LimitReport: stored.CheckLimits(), ApprovalBlockers: stored.FindApprovalBlockers(), Warnings: stored.FindWarnings(),
+		Channels: stored.Channels, CreatedAt: stored.CreatedAt.UTC(),
 	}
-	if rule := content.Segment; rule != nil {
+	if rule := stored.Segment; rule != nil {
 		response.Segment = &segmentResponse{
 			Outcome:    rule.Outcome(),
 			Conditions: rule.Conditions(),
@@ -213,10 +315,28 @@ func newCampaignResponse(content campaign.Campaign) campaignResponse {
 			response.Segment.ClarificationQuestion = &question
 		}
 	}
-	if audience := content.Audience; audience != nil {
+	if audience := stored.Audience; audience != nil {
 		response.Audience = &audienceResponse{
 			Matched: audience.Matched, SMS: audience.SMS, Email: audience.Email, CalculatedAt: audience.CalculatedAt.UTC(),
 		}
+	}
+	if stored.Content != nil {
+		texts := stored.Content.Texts()
+		response.Content = &texts
+	}
+	return response
+}
+
+func newPreviewResponse(preview composer.Preview) previewResponse {
+	recipient, texts := preview.Recipient, preview.Texts
+	response := previewResponse{
+		UserID: recipient.UserID, FirstName: recipient.FirstName, LastName: recipient.LastName, City: recipient.City,
+	}
+	if slices.Contains(preview.Channels, delivery.ChannelSMS) {
+		response.SMS = &smsPreview{Body: texts.SMSBody}
+	}
+	if slices.Contains(preview.Channels, delivery.ChannelEmail) {
+		response.Email = &emailPreview{Subject: texts.EmailSubject, Body: texts.EmailBody}
 	}
 	return response
 }

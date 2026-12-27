@@ -9,12 +9,13 @@ import (
 
 func validEnvironment() map[string]string {
 	return map[string]string{
-		"HTTP_ADDRESS":      ":8080",
-		"DATABASE_URL":      "postgres://localhost/example",
-		"LOG_LEVEL":         "warn",
-		"READINESS_TIMEOUT": "2s",
-		"SHUTDOWN_TIMEOUT":  "10s",
-		"LLM_MAX_ATTEMPTS":  "3",
+		"HTTP_ADDRESS":            ":8080",
+		"DATABASE_URL":            "postgres://localhost/example",
+		"LOG_LEVEL":               "warn",
+		"READINESS_TIMEOUT":       "2s",
+		"SHUTDOWN_TIMEOUT":        "10s",
+		"LLM_MAX_ATTEMPTS":        "3",
+		"MOCK_LLM_FRAGMENT_DELAY": "40ms",
 	}
 }
 
@@ -31,12 +32,13 @@ func TestLoadReadsEverySetting(t *testing.T) {
 		t.Fatalf("Load returned an error: %v", err)
 	}
 	expected := Config{
-		HTTPAddress:      ":8080",
-		DatabaseURL:      "postgres://localhost/example",
-		LogLevel:         slog.LevelWarn,
-		ReadinessTimeout: 2 * time.Second,
-		ShutdownTimeout:  10 * time.Second,
-		LLMMaxAttempts:   3,
+		HTTPAddress:          ":8080",
+		DatabaseURL:          "postgres://localhost/example",
+		LogLevel:             slog.LevelWarn,
+		ReadinessTimeout:     2 * time.Second,
+		ShutdownTimeout:      10 * time.Second,
+		LLMMaxAttempts:       3,
+		MockLLMFragmentDelay: 40 * time.Millisecond,
 	}
 	if loaded != expected {
 		t.Fatalf("Load = %+v, want %+v", loaded, expected)
@@ -57,10 +59,11 @@ func TestLoadReportsEveryMissingSetting(t *testing.T) {
 
 func TestLoadRejectsInvalidValues(t *testing.T) {
 	invalidValues := map[string]string{
-		"LOG_LEVEL":         "loud",
-		"READINESS_TIMEOUT": "0s",
-		"SHUTDOWN_TIMEOUT":  "soon",
-		"LLM_MAX_ATTEMPTS":  "0",
+		"LOG_LEVEL":               "loud",
+		"READINESS_TIMEOUT":       "0s",
+		"SHUTDOWN_TIMEOUT":        "soon",
+		"LLM_MAX_ATTEMPTS":        "0",
+		"MOCK_LLM_FRAGMENT_DELAY": "-1s",
 	}
 	for name, value := range invalidValues {
 		t.Run(name, func(t *testing.T) {

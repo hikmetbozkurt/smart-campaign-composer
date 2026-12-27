@@ -11,6 +11,8 @@ const (
 	messageSegmentRequired           = "Önce hedef kitle oluşturulmalı."
 	messageConditionChangeNotAllowed = "Yalnızca koşulun değeri değiştirilebilir veya koşul silinebilir. En az bir koşul kalmalı."
 	messageConditionInvalid          = "Koşulun değeri geçersiz. Gün 1 ile 365 arasında, şehir listede olmalı; sayı negatif olamaz, aynı koşul iki kez bulunamaz."
+	messageContentInvalid            = "Metinler boş olamaz. SMS ve email konusu tek satır, email en fazla 5.000 karakter olabilir. Yalnızca {{first_name}}, {{last_name}} ve {{city}} değişkenleri kullanılabilir."
+	messageChannelsInvalid           = "SMS ve email kanallarından en az biri açık kalmalı."
 	messageLLMRefused                = "Bu brief işlenemedi. Metni değiştirip tekrar dene."
 	messageLLMOutputInvalid          = "Yapay zekadan geçerli bir cevap alınamadı. Tekrar dene."
 	messageLLMUnavailable            = "Yapay zekaya şu anda ulaşılamıyor. Biraz sonra tekrar dene."

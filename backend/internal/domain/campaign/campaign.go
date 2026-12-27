@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/content"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/delivery"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/segment"
 )
@@ -28,16 +29,19 @@ var (
 	ErrSegmentMissing = errors.New("campaign has no segment")
 )
 
-// Campaign is a stored campaign. Segment and Audience are nil until they are calculated.
+// Campaign is a stored campaign. Segment, Audience and Content are nil until they are made.
 type Campaign struct {
-	ID        string
-	Version   int
-	Status    Status
-	Brief     string
-	Segment   *segment.Rule
-	Audience  *Audience
-	Channels  []delivery.Channel
-	CreatedAt time.Time
+	ID       string
+	Version  int
+	Status   Status
+	Brief    string
+	Segment  *segment.Rule
+	Audience *Audience
+	Content  *content.Content
+	// Recipients are the people of the audience, read only when there is a content to personalize.
+	Recipients []content.Recipient
+	Channels   []delivery.Channel
+	CreatedAt  time.Time
 }
 
 // CheckEditable tells whether someone who has seen version may change the campaign now.
@@ -47,6 +51,14 @@ func (c Campaign) CheckEditable(version int) error {
 	}
 	if c.Version != version {
 		return ErrVersionConflict
+	}
+	return nil
+}
+
+// CheckSegmentReady returns ErrSegmentMissing while there is no rule that selects people.
+func (c Campaign) CheckSegmentReady() error {
+	if c.Segment == nil || c.Segment.Outcome() == segment.OutcomeNeedsClarification {
+		return ErrSegmentMissing
 	}
 	return nil
 }

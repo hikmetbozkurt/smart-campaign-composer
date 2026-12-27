@@ -18,6 +18,8 @@ type Config struct {
 	ShutdownTimeout  time.Duration
 	// LLMMaxAttempts counts the first request too.
 	LLMMaxAttempts int
+	// MockLLMFragmentDelay makes the text of the mock LLM flow at a readable speed.
+	MockLLMFragmentDelay time.Duration
 }
 
 // SetupConfig holds every setting the setup process needs.
@@ -32,12 +34,13 @@ type SetupConfig struct {
 func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 	reader := envReader{lookupEnv: lookupEnv}
 	config := Config{
-		HTTPAddress:      reader.readString("HTTP_ADDRESS"),
-		DatabaseURL:      reader.readString("DATABASE_URL"),
-		LogLevel:         reader.readLogLevel("LOG_LEVEL"),
-		ReadinessTimeout: reader.readPositiveDuration("READINESS_TIMEOUT"),
-		ShutdownTimeout:  reader.readPositiveDuration("SHUTDOWN_TIMEOUT"),
-		LLMMaxAttempts:   reader.readPositiveInteger("LLM_MAX_ATTEMPTS"),
+		HTTPAddress:          reader.readString("HTTP_ADDRESS"),
+		DatabaseURL:          reader.readString("DATABASE_URL"),
+		LogLevel:             reader.readLogLevel("LOG_LEVEL"),
+		ReadinessTimeout:     reader.readPositiveDuration("READINESS_TIMEOUT"),
+		ShutdownTimeout:      reader.readPositiveDuration("SHUTDOWN_TIMEOUT"),
+		LLMMaxAttempts:       reader.readPositiveInteger("LLM_MAX_ATTEMPTS"),
+		MockLLMFragmentDelay: reader.readPositiveDuration("MOCK_LLM_FRAGMENT_DELAY"),
 	}
 	if err := reader.joinProblems(); err != nil {
 		return Config{}, err

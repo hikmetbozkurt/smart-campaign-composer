@@ -1,13 +1,14 @@
 # API Sözleşmesi
 
-**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment` ve `audience` endpoint'leri. Diğerleri tasarımdır.
+**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment`, `audience`, `content`, `channels` ve `previews` endpoint'leri. Diğerleri tasarımdır.
 
-**Kampanyada henüz dönmeyen alanlar:** `content`, `limitReport`, `approvalBlockers`, `warnings`, `approvedAt`, `scheduledAt` ve `audience.removedAtApproval`. Her biri kendi işiyle eklenir.
+**Kampanyada henüz dönmeyen alanlar:** `approvedAt`, `scheduledAt` ve `audience.removedAtApproval`. `recentSimilarCampaign` uyarısı da henüz yok. Her biri kendi işiyle eklenir.
 
 ## 1. Genel kurallar
 
 - Adresler `/api` ile başlar. Gövde JSON, alan adları camelCase, zamanlar UTC ve RFC 3339 biçimindedir.
 - **Sürüm:** Kampanyayı değiştiren her istek, gördüğü `version` değerini gönderir. Değer eskiyse 409 `versionConflict` döner. Brief, kural, kitle, içerik veya kanal değişince `version` artar; onay ve iptal artırmaz.
+- Değişiklik, yanıtta dönen kampanya ile aynı transaction'da kaydedilir. Yanıt hazırlanamazsa değişiklik de geri alınır.
 - Onaylanan veya iptal edilen kampanya değiştirilemez: 409 `campaignNotEditable`.
 - Bilinmeyen alan içeren istek 400 alır.
 - Giriş ve yetki yoktur (mimari bölüm 12).
@@ -27,7 +28,7 @@
 | `POST /api/campaigns/{id}/content` | `{ version }` | İçerik üretir, **SSE akışı** |
 | `PUT /api/campaigns/{id}/content` | `{ version, smsBody, emailSubject, emailBody }` | Kampanya |
 | `PUT /api/campaigns/{id}/channels` | `{ version, channels }` | Kampanya; en az bir kanal |
-| `GET /api/campaigns/{id}/previews` | | En fazla 5 uygun alıcı için kişiselleştirilmiş metin |
+| `GET /api/campaigns/{id}/previews` | | En fazla 5 uygun alıcı için kişiselleştirilmiş metin (bölüm 3.1) |
 | `POST /api/campaigns/{id}/approval` | `{ version, scheduledAt }` | Kampanya; `scheduledAt` `null` ise hemen |
 | `POST /api/campaigns/{id}/cancellation` | | Zamanı gelmemiş kampanyayı iptal eder |
 | `GET /api/campaigns/{id}/events` | | Canlı durum, **SSE akışı** |
@@ -93,10 +94,10 @@
 - **`segment`, `audience`, `content`, `limitReport`** henüz yoksa `null` olur.
 - **`needsClarification`** gelirse `clarificationQuestion` dolu, `conditions` ve `description` boş, `audience` `null` olur. Pazarlamacı brief'i değiştirip yeniden üretir.
 - **`audience`** önizlemede kaydedilen kitledir. Onayda yalnızca küçülebilir; sayılar güncellenir ve çıkan kişi sayısı `removedAtApproval` alanına yazılır.
-- **`limitReport`** kapalı kanalı içermez. `excess`, en uzun metinden kısaltılması gereken karakterdir; aşım yoksa 0.
+- **`limitReport`** kapalı kanalı içermez, kitle veya içerik yokken `null` olur. `excess`, en uzun metinden kısaltılması gereken karakterdir; aşım yoksa 0.
 - **`approvalBlockers`** boşsa onay düğmesi açılır. Değerler: `segmentMissing`, `clarificationNeeded`, `audienceEmpty`, `contentMissing`, `limitExceeded`.
 
-- **`warnings`** onayı engellemez, arayüz onay düğmesinin yanında gösterir:
+- **`warnings`** onayı engellemez, arayüz onay düğmesinin yanında gösterir. Kapalı kanalın metni kontrol edilmez:
 
 | `code` | Ek alanlar |
 | --- | --- |
@@ -107,6 +108,23 @@
 Arayüz onay kararını kendisi hesaplamaz, `approvalBlockers` alanını kullanır. Backend aynı kontrolü onayda yeniden yapar.
 
 **Açık kanallardan birinin kitlesi boşsa** diğeri gönderilir. `audienceEmpty`, açık kanalların hepsi boşken oluşur.
+
+### 3.1 Önizleme
+
+```json
+[
+  {
+    "userId": 42,
+    "firstName": "Ayşe",
+    "lastName": "Kaya",
+    "city": "İstanbul",
+    "sms": { "body": "Merhaba Ayşe! ..." },
+    "email": { "subject": "Ayşe, ...", "body": "Merhaba Ayşe, ..." }
+  }
+]
+```
+
+Kişinin izni olmayan veya kapalı olan kanal `null` olur. Önce her açık kanaldan ulaşılan kişiler gelir. İçerik veya kitle yoksa liste boştur.
 
 ## 4. Koşul düzeltme
 
@@ -139,13 +157,13 @@ Arayüz onay kararını kendisi hesaplamaz, `approvalBlockers` alanını kullan�
 | Event | Veri | Anlamı |
 | --- | --- | --- |
 | `delta` | `{ field, text }` | Alanın sonuna eklenecek metin |
-| `restarted` | `{ attempt }` | Çıktı geçersizdi; ekrandaki metni temizle |
+| `restarted` | `{ attempt }` | Çıktı geçersizdi; ekrandaki metni temizle. `attempt` başlayan denemenin numarasıdır, ilk tekrar 2'dir |
 | `completed` | Kampanya | Kaydedildi; limit raporu içindedir |
 | `failed` | Hata (bölüm 7) | Üretim bitti, önceki içerik korunur |
 
 Kayıtlı cevap kullanıldığında da akış aynıdır: her alan için bir `delta`, ardından `completed`.
 
-Her akış tam olarak bir `completed` veya `failed` ile biter. Hiçbiri gelmeden kapanan akış hata sayılır. Akış başlamadan oluşan hatalar normal HTTP hatasıdır.
+Her akış tam olarak bir `completed` veya `failed` ile biter. Hiçbiri gelmeden kapanan akış hata sayılır. Akış ilk event ile başlar; ondan önceki hatalar normal HTTP hatasıdır. Bağlantı metin yazılırken koparsa LLM isteği iptal edilir ve hiçbir şey kaydedilmez. Tam kayıt anında koparsa metin kaydedilmiş olabilir; arayüz hata göstermeden önce kampanyayı yeniden okur.
 
 ### 6.2 Canlı durum
 
@@ -182,7 +200,7 @@ data: {"status":"sending","channels":{"sms":{"queued":410,"sending":12,"sent":42
 | 500 | `internalError` |
 
 - `llmOutputInvalid`: 3 denemede geçerli çıktı alınamadı.
-- Elle düzenlenen içerik limiti aşsa da **kaydedilir** ve onay kilitlenir. `contentInvalid` yalnızca boş alan ve bilinmeyen değişken içindir.
+- Elle düzenlenen içerik limiti aşsa da **kaydedilir** ve onay kilitlenir. `contentInvalid` yalnızca boş alan, bilinmeyen değişken, SMS veya konuda satır sonu ve 5.000 karakteri aşan email metni içindir.
 - Kural veya kitle yokken ya da `needsClarification` beklerken içerik istemek, kural düzeltmek veya kitleyi yenilemek 422 `segmentRequired` döner.
 
 ## 8. Mock provider

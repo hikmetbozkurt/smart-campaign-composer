@@ -4,7 +4,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle çıkaran API hazır. Gerçek Claude henüz bağlı değil, API her zaman mock LLM kullanır. İçerik üretimi, gönderim ve arayüz henüz yok.
+**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API hazır. Gerçek Claude henüz bağlı değil, API her zaman mock LLM kullanır. Onay, gönderim ve arayüz henüz yok.
 
 ## Kurulum
 
@@ -37,8 +37,18 @@ Aşağıdaki istekler Postman ile de gönderilebilir. Bütün endpoint'ler [docs
 | Kampanya oluştur | `POST http://localhost:8081/api/campaigns` | `{ "brief": "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder." }` |
 | Kitleyi üret | `POST http://localhost:8081/api/campaigns/{id}/segment` | `{ "version": 1 }` |
 | Kitleyi yenile | `POST http://localhost:8081/api/campaigns/{id}/audience` | `{ "version": 2 }` |
+| Metinleri üret | `POST http://localhost:8081/api/campaigns/{id}/content` | `{ "version": 3 }` |
+| Metni düzenle | `PUT http://localhost:8081/api/campaigns/{id}/content` | `{ "version": 4, "smsBody": "Merhaba {{first_name}}", "emailSubject": "Konu", "emailBody": "Metin" }` |
+| Kanal seç | `PUT http://localhost:8081/api/campaigns/{id}/channels` | `{ "version": 5, "channels": ["sms"] }` |
+| Önizle | `GET http://localhost:8081/api/campaigns/{id}/previews` | |
 
 `{id}` ilk yanıttadır. Her değişiklik `version` değerini bir artırır; sonraki istekte son yanıttaki değer gönderilir. Temiz kurulumda bu brief 791 kişi bulur.
+
+Metin üretimi parça parça gelir (server-sent events). Son event `completed` ise kampanya kaydedilmiştir; limit raporu `limitReport`, onayı durduran nedenler `approvalBlockers` alanındadır. Akışı terminalde görmek için:
+
+```bash
+curl -N -X POST http://localhost:8081/api/campaigns/{id}/content -H "Content-Type: application/json" -d '{"version": 3}'
+```
 
 Mock LLM şehir, sepete ekleme, satın alma ve süreyi anlar. Çeviremediği sayı, şehir veya "veya" için `clarificationQuestion` alanında soru sorar. Kelime kalıplarıyla çalıştığı için "VIP müşteri" gibi tanımadığı sözleri atlayabilir; çalışacak kuralı `description` alanından kontrol et.
 
