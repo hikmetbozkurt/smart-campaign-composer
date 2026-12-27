@@ -3,6 +3,8 @@ import { texts } from '../texts/tr'
 /** The code of an answer that never arrived or could not be read. The API itself does not send it. */
 export const connectionLostCode = 'connectionLost'
 export const versionConflictCode = 'versionConflict'
+export const notEditableCode = 'campaignNotEditable'
+export const approvalBlockedCode = 'approvalBlocked'
 
 const defaultTimeoutMs = 15_000
 
@@ -11,6 +13,8 @@ export class ApiError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    /** What the api adds to some codes (docs/api.md). */
+    readonly details?: unknown,
   ) {
     super(message)
   }
@@ -58,8 +62,10 @@ export async function sendRequest(
 
 /** An error page of the proxy has no API error in it: the real answer is unknown. */
 export function readApiError(body: unknown): ApiError {
-  const error = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error
+  const error = (
+    body as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null
+  )?.error
   return typeof error?.code === 'string' && typeof error.message === 'string'
-    ? new ApiError(error.code, error.message)
+    ? new ApiError(error.code, error.message, error.details)
     : createConnectionLostError()
 }

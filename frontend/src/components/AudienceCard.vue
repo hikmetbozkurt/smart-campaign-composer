@@ -1,31 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
 import type { DraftTask } from '../composables/useCampaignDraft'
 import { channels, type Audience, type Condition, type Segment } from '../services/campaignTypes'
+import { formatCount, formatDateTime } from '../texts/format'
 import { texts } from '../texts/tr'
 import ConditionEditor from './ConditionEditor.vue'
 
-const props = defineProps<{
+defineProps<{
   segment: Segment | null
   audience: Audience | null
   activeTask: DraftTask | null
 }>()
 defineEmits<{ refresh: []; changeConditions: [conditions: Condition[]] }>()
 const hasUnsavedChanges = defineModel<boolean>('hasUnsavedChanges', { required: true })
-
-const calculatedAt = computed(() =>
-  props.audience
-    ? new Date(props.audience.calculatedAt).toLocaleString(texts.locale, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      })
-    : '',
-)
-
-function formatCount(count: number) {
-  return count.toLocaleString(texts.locale)
-}
 </script>
 
 <template>
@@ -64,7 +50,7 @@ function formatCount(count: number) {
         <p class="matched">
           <strong>{{ formatCount(audience.matched) }}</strong> {{ texts.audience.matched }}
         </p>
-        <dl>
+        <dl class="channelCounts">
           <div v-for="channel in channels" :key="channel" :data-channel="channel">
             <dt>{{ texts.audience.reachable[channel] }}</dt>
             <dd>{{ formatCount(audience[channel]) }}</dd>
@@ -75,7 +61,9 @@ function formatCount(count: number) {
           <button type="button" :disabled="activeTask !== null" @click="$emit('refresh')">
             {{ activeTask === 'audience' ? texts.audience.refreshing : texts.audience.refresh }}
           </button>
-          <p class="hint">{{ texts.audience.calculatedAt(calculatedAt) }}</p>
+          <p class="hint">
+            {{ texts.audience.calculatedAt(formatDateTime(audience.calculatedAt)) }}
+          </p>
         </div>
       </template>
     </template>
@@ -112,34 +100,5 @@ function formatCount(count: number) {
   font-size: 2rem;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-}
-
-dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-  margin: 0;
-}
-
-dl > div {
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.375rem;
-}
-
-dd {
-  margin: 0;
-  font-size: 1.25rem;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-[data-channel='sms'] {
-  background: var(--smsTintColor);
-  color: var(--smsColor);
-}
-
-[data-channel='email'] {
-  background: var(--emailTintColor);
-  color: var(--emailColor);
 }
 </style>

@@ -1,16 +1,23 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
-import type { ApprovalBlocker, CampaignWarning } from '../services/campaignTypes'
+import type { ApprovalBlocker, Audience, CampaignWarning, Channel } from '../services/campaignTypes'
 import { texts } from '../texts/tr'
+import ApprovalDialog from './ApprovalDialog.vue'
+import WarningList from './WarningList.vue'
 
 const props = defineProps<{
   blockers: ApprovalBlocker[]
   warnings: CampaignWarning[]
+  audience: Audience | null
+  channels: Channel[]
   isBusy: boolean
+  isApproving: boolean
   hasUnsavedBrief: boolean
   hasUnsavedChanges: boolean
 }>()
+defineEmits<{ approve: [] }>()
+const approvalDialog = useTemplateRef('approvalDialog')
 
 const reasons = computed(() => {
   const found = props.blockers.map((blocker) => texts.approval.blockers[blocker])
@@ -19,18 +26,6 @@ const reasons = computed(() => {
   if (props.hasUnsavedChanges) found.push(texts.approval.unsaved)
   return found
 })
-
-function describeWarning(warning: CampaignWarning) {
-  if (warning.code === 'recentSimilarCampaign') {
-    const approvedAt = new Date(warning.approvedAt).toLocaleString(texts.locale, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    })
-    return texts.approval.similarCampaign(approvedAt)
-  }
-  const { code, field, values } = warning
-  return texts.approval.warnings[code](texts.content.fields[field], values.join(', '))
-}
 </script>
 
 <template>
@@ -43,14 +38,25 @@ function describeWarning(warning: CampaignWarning) {
       </ul>
     </div>
     <p v-else class="ready">{{ texts.approval.ready }}</p>
-    <div v-if="warnings.length" class="notice">
-      <h3>{{ texts.approval.warningsTitle }}</h3>
-      <ul>
-        <li v-for="warning in warnings" :key="describeWarning(warning)">
-          {{ describeWarning(warning) }}
-        </li>
-      </ul>
+    <WarningList :warnings="warnings" />
+    <div>
+      <button
+        type="button"
+        class="primaryButton"
+        :disabled="reasons.length > 0"
+        @click="approvalDialog?.open()"
+      >
+        {{ isApproving ? texts.approval.approving : texts.approval.open }}
+      </button>
     </div>
+    <ApprovalDialog
+      v-if="audience"
+      ref="approvalDialog"
+      :audience="audience"
+      :channels="channels"
+      :warnings="warnings"
+      @confirm="$emit('approve')"
+    />
   </section>
 </template>
 

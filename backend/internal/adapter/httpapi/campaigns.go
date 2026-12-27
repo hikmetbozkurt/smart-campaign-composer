@@ -231,7 +231,7 @@ func (h *CampaignHandler) generateContent(w http.ResponseWriter, r *http.Request
 		writeError(w, r, h.logger, err)
 		return
 	}
-	stream := &contentStream{writer: w, logger: h.logger}
+	stream := &contentStream{eventStream{writer: w, logger: h.logger}}
 	generated, err := h.service.GenerateContent(r.Context(), campaignID, request.Version, stream)
 	switch {
 	case err == nil:

@@ -17,6 +17,9 @@ const (
 // ErrChannelsInvalid means that a selection is empty, repeats a channel or has an unknown one.
 var ErrChannelsInvalid = errors.New("channel selection is invalid")
 
+// ErrPersonNotFound means that a consent belongs to nobody.
+var ErrPersonNotFound = errors.New("person not found")
+
 // ParseChannels checks a selection of channels and returns it in a fixed order.
 func ParseChannels(selection []Channel) ([]Channel, error) {
 	var channels []Channel

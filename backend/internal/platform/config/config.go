@@ -23,6 +23,8 @@ type Config struct {
 	ShutdownTimeout  time.Duration
 	// SimilarCampaignPeriod is how long an approved campaign causes a warning on a draft with the same rule and texts.
 	SimilarCampaignPeriod time.Duration
+	// ProgressInterval is the time between two events of the live dashboard.
+	ProgressInterval time.Duration
 	// LLMMaxAttempts counts the first request too.
 	LLMMaxAttempts int
 	// LLMSegmentTimeout and LLMContentTimeout cover all attempts for one answer.
@@ -127,6 +129,7 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 		ReadinessTimeout:      reader.readPositiveDuration("READINESS_TIMEOUT"),
 		ShutdownTimeout:       reader.readPositiveDuration("SHUTDOWN_TIMEOUT"),
 		SimilarCampaignPeriod: reader.readPositiveDuration("SIMILAR_CAMPAIGN_PERIOD"),
+		ProgressInterval:      reader.readPositiveDuration("PROGRESS_INTERVAL"),
 		LLMMaxAttempts:        reader.readPositiveInteger("LLM_MAX_ATTEMPTS"),
 		LLMSegmentTimeout:     reader.readPositiveDuration("LLM_SEGMENT_TIMEOUT"),
 		LLMContentTimeout:     reader.readPositiveDuration("LLM_CONTENT_TIMEOUT"),

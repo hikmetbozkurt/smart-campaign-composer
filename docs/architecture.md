@@ -195,7 +195,7 @@ Brief güvenilmeyen girdidir. Prompt'ta veri olarak ayrılır, ama güvenlik bun
 | `user_events` | artan `id`, kullanıcı, tür (sepete ekleme, satın alma), tutar, zaman | |
 | `campaigns` | brief, `version`, segment kuralı (JSONB), içerik, açık kanallar, parmak izi, `approved_at`, `scheduled_at` | en az bir açık kanal; onaylıysa kural ve açık kanalların metni dolu |
 | `campaign_audience` | kampanya, kanal, kullanıcı (önizlenen kitle) | PK (kampanya, kanal, kullanıcı) |
-| `deliveries` | kampanya, kullanıcı, kanal, adres ve metin (dondurulmuş), durum, `next_attempt_at`, lease bilgisi | **unique (kampanya, kullanıcı, kanal)** |
+| `deliveries` | kampanya, kullanıcı, kanal, adres ve metin (dondurulmuş), durum, `status_changed_at` (trigger yazar), `next_attempt_at`, lease bilgisi | **unique (kampanya, kullanıcı, kanal)** |
 | `delivery_attempts` | gönderim, deneme no, sonuç, HTTP kodu, `Retry-After`, süre | unique (gönderim, deneme no) |
 | `channel_limits` | kanal, `next_slot_at`, `paused_until` | PK (kanal) |
 | `llm_responses` | anahtar (hash), doğrulanmış cevap, oluşma zamanı | PK (anahtar) |
@@ -325,11 +325,25 @@ Ayrı bir zamanlayıcı yoktur. Onayda oluşan satırların `next_attempt_at` de
 
 ## 7. Canlı takip ve gözlem
 
-- **SSE:** `api` saniyede bir kampanyanın durum sayılarını ve kanal hızını tam olarak yollar. İzin nedeniyle atlananlar ayrı gösterilir. Bağlantı kopunca tarayıcı kendisi bağlanır ve ilk event ile günceldir; kaçan event sorunu yoktur.
+- **SSE:** `api` saniyede bir kampanyanın durum sayılarını ve kanal hızını tam olarak yollar. İzin nedeniyle atlananlar ayrı gösterilir. Bağlantı kopunca tarayıcı yeniden bağlanır ve ilk event ile günceldir; kaçan event sorunu yoktur. Proxy hata sayfası dönerse tarayıcı vazgeçer, bu durumda arayüz bağlantıyı kendisi yeniler.
 - **İçerik üretimi** `POST` yanıtı olarak akar. `EventSource` kullanılmaz, çünkü otomatik yeniden bağlanma LLM'i tekrar çağırırdı.
 - **`/healthz`** süreç ayakta mı, **`/readyz`** veritabanına erişiyor mu. LLM erişilemezse servis hazır sayılmaya devam eder; gönderim ondan bağımsızdır.
 - Üç adres de `api` portunda açıktır (`127.0.0.1`). Worker'ların kendi adresleri yalnızca compose ağı içindedir.
-- **`/metrics`** (Prometheus): gönderim sonucu, retry, 429, kuyruk derinliği, en eski bekleyen iş, provider ve LLM süresi, LLM doğrulama hatası, token sayısı.
+- **Gönderim listesi** `id` sırasıyla gelir, bu sıra gönderim sürerken değişmez. Durum süzgeci seçiliyken liste kendiliğinden yenilenmez; yoksa satırlar kayar ve yanlış kişinin izni kapatılabilir.
+- **`/metrics`** (Prometheus): Gönderimi her worker kendisi sayar, toplam Prometheus'ta alınır. Kuyruk ortak olduğu için yalnızca `api` ölçer. Veritabanı yoksa kuyruk ölçümü eksik gelir, diğerleri çalışır.
+
+| Metrik | Servis | Anlamı |
+| --- | --- | --- |
+| `composer_deliveries_finished_total` | `worker` | Son duruma ulaşan mesajlar; `channel`, `status` |
+| `composer_provider_attempts_total` | `worker` | Provider istekleri; `outcome="rateLimited"` 429'dur |
+| `composer_delivery_retries_total` | `worker` | Kuyruğa geri dönen denemeler |
+| `composer_provider_request_duration_seconds` | `worker` | Provider yanıt süresi |
+| `composer_queue_waiting` | `api` | Kuyruktaki mesajlar |
+| `composer_queue_oldest_wait_seconds` | `api` | Zamanı gelmiş en eski mesajın bekleme süresi |
+| `composer_llm_request_duration_seconds` | `api` | Claude yanıt süresi; `result`: `answered` veya `failed` |
+| `composer_llm_tokens_total` | `api` | Claude token sayısı; `direction`: `input` veya `output` |
+| `composer_llm_invalid_answers_total` | `api` | Doğrulamadan geçmeyen LLM cevapları, mock dahil |
+
 - Loglar yapılandırılmıştır; email, telefon, key ve mesaj metni içermez.
 
 ## 8. Klasör yapısı
@@ -340,8 +354,8 @@ backend/
   internal/
     domain/       campaign, segment, content, delivery (saf kurallar)
     application/  kullanım senaryoları ve ihtiyaç duydukları interface'ler
-    adapter/      postgres, claude, mockllm, provider, http
-    platform/     config, log, metrics
+    adapter/      postgres, claude, mockllm, provider, http, metrics
+    platform/     config, log
   migrations/
   prompts/
 frontend/

@@ -29,3 +29,8 @@ FROM alpine:3 AS worker
 COPY --from=build /bin/worker /bin/worker
 USER nobody
 ENTRYPOINT ["/bin/worker"]
+
+FROM alpine:3 AS eval
+COPY --from=build /bin/eval /bin/eval
+# Root, because the report goes into a folder of the host.
+ENTRYPOINT ["/bin/eval"]

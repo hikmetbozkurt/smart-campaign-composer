@@ -1,10 +1,16 @@
-import { onMounted, ref, shallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 
-import { ApiError, connectionLostCode, versionConflictCode } from '../services/apiClient'
+import {
+  ApiError,
+  approvalBlockedCode,
+  connectionLostCode,
+  versionConflictCode,
+} from '../services/apiClient'
 import { readCampaignId, writeCampaignId } from '../services/campaignAddress'
 import * as campaignService from '../services/campaignService'
 import {
   createEmptyTexts,
+  type ApprovalBlockedDetails,
   type Campaign,
   type Channel,
   type Condition,
@@ -22,6 +28,7 @@ export type DraftTask =
   | 'audience'
   | 'contentEdit'
   | 'channels'
+  | 'approval'
 
 export interface DraftFailure {
   task: DraftTask
@@ -109,6 +116,20 @@ export function useCampaignDraft() {
     })
   }
 
+  async function approveCampaign() {
+    await changeDraft('approval', async (draft) => {
+      try {
+        return await approveDraft(draft)
+      } catch (error) {
+        if (error instanceof ApiError && error.code === approvalBlockedCode) {
+          const { approvalBlockers, limitReport } = error.details as ApprovalBlockedDetails
+          campaign.value = { ...draft, approvalBlockers, limitReport }
+        }
+        throw error
+      }
+    })
+  }
+
   async function loadCampaign(campaignId: string) {
     await runTask('loading', () => campaignService.fetchCampaign(campaignId))
   }
@@ -140,7 +161,8 @@ export function useCampaignDraft() {
     writeCampaignId(null)
   }
 
-  onMounted(reloadCampaign)
+  // Not in onMounted: the first picture must already show that a campaign is on its way.
+  void reloadCampaign()
 
   return {
     campaign,
@@ -152,6 +174,7 @@ export function useCampaignDraft() {
     reloadCampaign,
     retryFailedTask,
     startNewCampaign,
+    approveCampaign,
     changeConditions: (conditions: Condition[]) =>
       changeDraft('conditions', (draft) => campaignService.changeConditions(draft, conditions)),
     refreshAudience: () => changeDraft('audience', campaignService.refreshAudience),
@@ -180,6 +203,16 @@ async function recoverLostAnswer(
     if (!stored || stored.version === draft.version) throw error
     if (stored.version === draft.version + 1 && isOwnResult(stored)) return stored
     throw new ApiError(versionConflictCode, texts.changedWhileDisconnected)
+  }
+}
+
+/** Asks once more when the answer is lost: the messages may already be on their way. */
+async function approveDraft(draft: Campaign): Promise<Campaign> {
+  try {
+    return await campaignService.approveCampaign(draft)
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.code !== connectionLostCode) throw error
+    return campaignService.approveCampaign(draft)
   }
 }
 

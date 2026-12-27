@@ -1,5 +1,12 @@
 import { requestJson } from './apiClient'
-import type { Campaign, Channel, Condition, ContentTexts, Preview } from './campaignTypes'
+import type {
+  Campaign,
+  CampaignSummary,
+  Channel,
+  Condition,
+  ContentTexts,
+  Preview,
+} from './campaignTypes'
 
 const campaignsPath = '/api/campaigns'
 // As long as nginx waits: the api gives up on the LLM earlier and explains why.
@@ -16,6 +23,11 @@ export function fetchCities() {
 
 export function createCampaign(brief: string) {
   return requestJson<Campaign>('POST', campaignsPath, { brief })
+}
+
+/** The newest first. */
+export function fetchCampaigns() {
+  return requestJson<CampaignSummary[]>('GET', campaignsPath)
 }
 
 export function fetchCampaign(campaignId: string) {
@@ -52,4 +64,9 @@ export function changeContent({ id, version }: Campaign, contentTexts: ContentTe
 
 export function changeChannels({ id, version }: Campaign, channels: Channel[]) {
   return requestJson<Campaign>('PUT', `${buildCampaignPath(id)}/channels`, { version, channels })
+}
+
+/** Repeating it is safe: an approved campaign is returned as it is. */
+export function approveCampaign({ id, version }: Campaign) {
+  return requestJson<Campaign>('POST', `${buildCampaignPath(id)}/approval`, { version })
 }

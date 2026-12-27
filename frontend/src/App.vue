@@ -4,6 +4,8 @@ import { computed, ref } from 'vue'
 import ApprovalStatus from './components/ApprovalStatus.vue'
 import AudienceCard from './components/AudienceCard.vue'
 import BriefForm from './components/BriefForm.vue'
+import CampaignList from './components/CampaignList.vue'
+import CampaignTracking from './components/CampaignTracking.vue'
 import FailureNotice from './components/FailureNotice.vue'
 import LlmBadge from './components/LlmBadge.vue'
 import MessageEditor from './components/MessageEditor.vue'
@@ -27,6 +29,7 @@ const {
   refreshAudience,
   changeContent,
   changeChannels,
+  approveCampaign,
 } = useCampaignDraft()
 const { previews, previewStatus, loadPreviews } = usePreviews(campaign)
 
@@ -55,7 +58,20 @@ function findFailure(...tasks: DraftTask[]) {
     </div>
   </header>
 
-  <main :class="{ hasCampaign: campaign }">
+  <main v-if="campaign && campaign.status !== 'draft'">
+    <CampaignTracking :key="campaign.id" :campaign="campaign" />
+    <PreviewPanel
+      :previews="previews"
+      :preview-status="previewStatus"
+      :channels="campaign.channels"
+      :is-busy="isBusy"
+      is-draft-complete
+      @retry="loadPreviews"
+      @reload="reloadCampaign"
+    />
+  </main>
+
+  <main v-else :class="campaign ? 'hasDraft' : 'isStart'">
     <div class="column">
       <p v-if="activeTask === 'loading'" role="status">{{ texts.loadingCampaign }}</p>
       <FailureNotice
@@ -87,6 +103,7 @@ function findFailure(...tasks: DraftTask[]) {
           @change-conditions="changeConditions"
         />
       </template>
+      <CampaignList v-else-if="activeTask !== 'loading'" />
     </div>
 
     <div v-if="campaign" class="column">
@@ -120,9 +137,18 @@ function findFailure(...tasks: DraftTask[]) {
       <ApprovalStatus
         :blockers="campaign.approvalBlockers"
         :warnings="campaign.warnings"
+        :audience="campaign.audience"
+        :channels="campaign.channels"
         :is-busy="isBusy"
+        :is-approving="activeTask === 'approval'"
         :has-unsaved-brief="hasUnsavedBrief"
         :has-unsaved-changes="hasUnsavedConditions || hasUnsavedTexts"
+        @approve="approveCampaign"
+      />
+      <FailureNotice
+        :failure="findFailure('approval')"
+        :has-unsaved-brief="hasUnsavedBrief"
+        @reload="reloadCampaign"
       />
     </div>
   </main>
@@ -156,7 +182,7 @@ main {
   gap: 2.5rem;
 }
 
-main:not(.hasCampaign) {
+main.isStart {
   max-width: 48rem;
 }
 
@@ -168,7 +194,7 @@ main:not(.hasCampaign) {
 }
 
 @media (min-width: 64rem) {
-  main.hasCampaign {
+  main.hasDraft {
     grid-template-columns: 2fr 3fr;
   }
 }

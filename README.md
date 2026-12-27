@@ -4,7 +4,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API ve arayüz hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay API'de hazırdır; onaylanan mesajları iki worker kuyruktan alıp mock provider'a gönderir. Arayüzdeki onay düğmesi ve canlı takip ekranı henüz yok.
+**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API ve arayüz hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay API'de hazırdır; onaylanan mesajları iki worker kuyruktan alıp mock provider'a gönderir. Kampanya arayüzden onaylanır ve gönderim canlı izlenir. Tarih seçerek gönderme ve iptal henüz yok.
 
 ## Kurulum
 
@@ -32,7 +32,11 @@ Portlar doluysa `.env.example` dosyasını `.env` adıyla kopyala, `WEB_PORT` ve
 
 <http://localhost:8080> adresinde bir örnek brief seç ve **Kitleyi ve metinleri üret** düğmesine bas. Önce kitle hesaplanır, sonra metinler ekrana akar. Aynı ekranda koşulun değerini değiştirebilir veya koşulu silebilir, metni düzenleyebilir, bir kanalı kapatabilir ve gerçek alıcı örnekleriyle önizleyebilirsin. **Onay durumu** bölümü onayı neyin engellediğini yazar.
 
-Açık kampanya sayfa adresinde (`?campaign=...`) durur; sayfa yenilenince taslak kaybolmaz, yalnızca kaydedilmemiş düzenlemeler gider. Kampanya listesi ekranı henüz yok, eski taslağa adresiyle dönülür.
+Engel yoksa **Onayla** düğmesi mesaj sayılarını gösterip son kez sorar. **Onayla ve gönder** ile gönderim hemen başlar ve canlı takip ekranı açılır: kanal başına bekleyen, giden, başarısız, atlanan ve belirsiz sayıları, hız ve 429 molası saniyede bir yenilenir. Aynı ekrandaki **Gönderim listesi** durum ve kanala göre süzülür; **İzni kapat** kişinin bekleyen mesajını sırası gelince atlatır.
+
+Bağlantının kendiliğinden döndüğünü görmek için gönderim sürerken `docker compose restart api` çalıştır; worker'lar bu sırada göndermeye devam eder.
+
+Açık kampanya sayfa adresinde (`?campaign=...`) durur; sayfa yenilenince taslak kaybolmaz, yalnızca kaydedilmemiş düzenlemeler gider. Eski kampanyalar açılış ekranındaki listededir.
 
 ## API'yi deneme
 
@@ -48,10 +52,18 @@ Aşağıdaki istekler Postman ile de gönderilebilir. Bütün endpoint'ler [docs
 | Kanal seç | `PUT http://localhost:8081/api/campaigns/{id}/channels` | `{ "version": 5, "channels": ["sms"] }` |
 | Önizle | `GET http://localhost:8081/api/campaigns/{id}/previews` | |
 | Onayla | `POST http://localhost:8081/api/campaigns/{id}/approval` | `{ "version": 6 }` |
+| Gönderimleri listele | `GET http://localhost:8081/api/campaigns/{id}/deliveries?status=failed&channel=sms` | |
+| İzni değiştir | `PUT http://localhost:8081/api/users/{userId}/consents/sms` | `{ "isGranted": false }` |
 
 `{id}` ilk yanıttadır. Her değişiklik `version` değerini bir artırır; sonraki istekte son yanıttaki değer gönderilir. Temiz kurulumda bu brief 791 kişi bulur.
 
-Onay `version` değerini artırmaz. Onaylanan kampanya artık değiştirilemez ve gönderim hemen başlar. İlerlemeyi görmek için:
+Onay `version` değerini artırmaz. Onaylanan kampanya artık değiştirilemez ve gönderim hemen başlar. İlerleme arayüzde veya canlı akışta görünür:
+
+```bash
+curl -N http://localhost:8081/api/campaigns/{id}/events
+```
+
+Bütün kampanyaların toplamı veritabanındadır:
 
 ```bash
 docker compose exec postgres psql -U composer -c "SELECT channel, status, status_reason, count(*) FROM deliveries GROUP BY 1, 2, 3 ORDER BY 1, 2"
@@ -94,6 +106,17 @@ docker compose exec mockprovider wget -Y off -qO- --header "Idempotency-Key: den
 
 Aynı komut ikinci kez çalışınca aynı `providerMessageId` döner, yeni mesaj oluşmaz. Ara sıra gelen gecikme, 503, 429 ve kopma bilerek üretilir; oranları `compose.yaml` içindeki `FAULT_...` değerleridir. Ayrıntı: [docs/api.md](docs/api.md) bölüm 8.
 
+## Ölçümler
+
+`api` ve `worker` Prometheus biçiminde `/metrics` sunar. `worker` dışarıya port açmaz:
+
+```bash
+curl http://localhost:8081/metrics
+docker compose exec worker wget -Y off -qO- http://127.0.0.1:8080/metrics
+```
+
+İkinci komut tek worker'ı okur; ikincisi için `exec --index 2 worker` yaz. Metriklerin listesi [docs/architecture.md](docs/architecture.md) bölüm 7'dedir.
+
 ## Test
 
 ```bash
@@ -108,6 +131,25 @@ docker compose -f compose.test.yaml run --rm backend-test
 docker compose -f compose.test.yaml run --rm frontend-test
 docker compose -f compose.test.yaml down
 ```
+
+## Eval
+
+`evals/briefs.json` içindeki 23 brief'i çalıştırır, seçilen kişileri beklenenlerle karşılaştırır ve raporu `evals/results/` altına yazar:
+
+```bash
+make eval
+```
+
+`.env` içinde `ANTHROPIC_API_KEY` varsa Claude'u ölçer ve ücretlidir. Yoksa mock LLM çalışır; o rapor yalnızca düzeneği sınar ve mock'un anlamadığı brief'ler yanlış görünür. Çalışan uygulamaya ve verisine dokunmaz. `make` yoksa aynı iş aşağıdadır. `-p` değerini silme: `down -v` yalnızca eval veritabanını silsin diye oradadır.
+
+```bash
+docker compose -p smart-campaign-composer-eval -f compose.yaml -f compose.eval.yaml down -v
+docker compose -p smart-campaign-composer-eval -f compose.yaml -f compose.eval.yaml build setup eval
+docker compose -p smart-campaign-composer-eval -f compose.yaml -f compose.eval.yaml run --rm eval
+docker compose -p smart-campaign-composer-eval -f compose.yaml -f compose.eval.yaml down -v
+```
+
+Ölçüler ve hedefler [docs/llm-design.md](docs/llm-design.md) bölüm 8'dedir.
 
 ## Mimari
 

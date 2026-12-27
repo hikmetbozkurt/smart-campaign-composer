@@ -40,15 +40,16 @@ type ContentListener interface {
 
 // ContentGenerator turns a brief into valid texts.
 type ContentGenerator struct {
-	model   ContentModel
-	answers *answerCache
-	limits  GenerationLimits
-	logger  *slog.Logger
+	model    ContentModel
+	answers  *answerCache
+	limits   GenerationLimits
+	recorder AnswerRecorder
+	logger   *slog.Logger
 }
 
 // NewContentGenerator creates a ContentGenerator.
-func NewContentGenerator(model ContentModel, answers AnswerStore, limits GenerationLimits, logger *slog.Logger) *ContentGenerator {
-	return &ContentGenerator{model: model, answers: newAnswerCache(answers, logger), limits: limits, logger: logger}
+func NewContentGenerator(model ContentModel, answers AnswerStore, limits GenerationLimits, recorder AnswerRecorder, logger *slog.Logger) *ContentGenerator {
+	return &ContentGenerator{model: model, answers: newAnswerCache(answers, logger), limits: limits, recorder: recorder, logger: logger}
 }
 
 // Generate asks again while the answer is invalid and tells the LLM what was wrong.
@@ -94,6 +95,7 @@ func (g *ContentGenerator) Generate(ctx context.Context, request ContentRequest,
 			return generated, nil
 		}
 		// The problem can quote the answer, and generated text does not belong in the log.
+		g.recorder.RecordInvalidAnswer("content")
 		g.logger.WarnContext(ctx, "llm gave invalid content", "attempt", attempt)
 		request.PreviousProblems = err.Error()
 	}

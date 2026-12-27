@@ -48,17 +48,23 @@ type GenerationLimits struct {
 	Timeout time.Duration
 }
 
+// AnswerRecorder counts the answers that the validation refused.
+type AnswerRecorder interface {
+	RecordInvalidAnswer(call string)
+}
+
 // SegmentGenerator turns a brief into a valid rule.
 type SegmentGenerator struct {
-	model   SegmentModel
-	answers *answerCache
-	limits  GenerationLimits
-	logger  *slog.Logger
+	model    SegmentModel
+	answers  *answerCache
+	limits   GenerationLimits
+	recorder AnswerRecorder
+	logger   *slog.Logger
 }
 
 // NewSegmentGenerator creates a SegmentGenerator.
-func NewSegmentGenerator(model SegmentModel, answers AnswerStore, limits GenerationLimits, logger *slog.Logger) *SegmentGenerator {
-	return &SegmentGenerator{model: model, answers: newAnswerCache(answers, logger), limits: limits, logger: logger}
+func NewSegmentGenerator(model SegmentModel, answers AnswerStore, limits GenerationLimits, recorder AnswerRecorder, logger *slog.Logger) *SegmentGenerator {
+	return &SegmentGenerator{model: model, answers: newAnswerCache(answers, logger), limits: limits, recorder: recorder, logger: logger}
 }
 
 // Generate asks again while the answer is invalid and tells the LLM what was wrong.
@@ -97,6 +103,7 @@ func (g *SegmentGenerator) Generate(ctx context.Context, request SegmentRequest,
 			return rule, nil
 		}
 		// The problem can quote the answer, and generated text does not belong in the log.
+		g.recorder.RecordInvalidAnswer("segment")
 		g.logger.WarnContext(ctx, "llm gave an invalid segment", "attempt", attempt)
 		request.PreviousProblems = err.Error()
 	}

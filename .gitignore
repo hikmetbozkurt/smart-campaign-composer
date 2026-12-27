@@ -31,3 +31,6 @@ CLAUDE.local.md
 Thumbs.db
 .idea/
 .vscode/
+
+# Mock LLM ile çalışan eval raporları; Claude raporları repoya girer
+/evals/results/*-mock.md

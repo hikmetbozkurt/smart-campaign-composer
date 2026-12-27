@@ -5,6 +5,7 @@ const (
 	messageInternalError             = "Beklenmeyen bir hata oluştu. Tekrar dene."
 	messageRequestInvalid            = "İstek geçersiz. Alanları kontrol et."
 	messageNotFound                  = "Kampanya bulunamadı."
+	messagePersonNotFound            = "Kişi bulunamadı."
 	messageVersionConflict           = "Kampanya başka bir yerde değişti. Sayfayı yenile."
 	messageCampaignNotEditable       = "Bu kampanya artık değiştirilemez."
 	messageBriefInvalid              = "Brief boş olamaz ve en fazla 1.000 karakter olabilir."

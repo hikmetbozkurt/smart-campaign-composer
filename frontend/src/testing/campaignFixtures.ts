@@ -1,4 +1,5 @@
 import type { Campaign, Condition, ContentTexts, Preview } from '../services/campaignTypes'
+import type { ChannelProgress, Delivery, Progress } from '../services/trackingTypes'
 
 export const cityCondition: Condition = {
   id: 'c1',
@@ -45,6 +46,7 @@ export function buildBriefCampaign(changes: Partial<Campaign> = {}): Campaign {
     approvalBlockers: ['segmentMissing', 'contentMissing'],
     warnings: [],
     createdAt: '2026-12-25T14:00:00Z',
+    approvedAt: null,
     ...changes,
   }
 }
@@ -59,7 +61,13 @@ export function buildSegmentCampaign(changes: Partial<Campaign> = {}): Campaign 
       unsupportedRequests: [],
       clarificationQuestion: null,
     },
-    audience: { matched: 1140, sms: 850, email: 1020, calculatedAt: '2026-12-25T14:01:00Z' },
+    audience: {
+      matched: 1140,
+      sms: 850,
+      email: 1020,
+      calculatedAt: '2026-12-25T14:01:00Z',
+      removedAtApproval: null,
+    },
     approvalBlockers: ['contentMissing'],
     ...changes,
   })
@@ -76,4 +84,48 @@ export function buildReadyCampaign(changes: Partial<Campaign> = {}): Campaign {
     approvalBlockers: [],
     ...changes,
   })
+}
+
+export function buildApprovedCampaign(): Campaign {
+  const ready = buildReadyCampaign()
+  return {
+    ...ready,
+    status: 'sending',
+    approvedAt: '2026-12-25T14:05:00Z',
+    audience: { ...ready.audience!, removedAtApproval: 3 },
+  }
+}
+
+export function buildChannelProgress(changes: Partial<ChannelProgress> = {}): ChannelProgress {
+  return {
+    queued: 400,
+    sending: 10,
+    sent: 420,
+    failed: 2,
+    skipped: 6,
+    unknown: 1,
+    sentPerSecond: 88,
+    pausedUntil: null,
+    ...changes,
+  }
+}
+
+export function buildProgress(changes: Partial<Progress> = {}): Progress {
+  return { status: 'sending', channels: { sms: buildChannelProgress() }, ...changes }
+}
+
+export function buildDelivery(changes: Partial<Delivery> = {}): Delivery {
+  return {
+    id: 'd1',
+    userId: 42,
+    firstName: 'Ayşe',
+    lastName: 'Kaya',
+    city: 'İstanbul',
+    channel: 'sms',
+    status: 'queued',
+    statusReason: null,
+    attemptCount: 0,
+    hasConsent: true,
+    ...changes,
+  }
 }

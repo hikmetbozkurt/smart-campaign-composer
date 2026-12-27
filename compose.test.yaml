@@ -21,6 +21,8 @@ services:
       target: test
     environment:
       TEST_DATABASE_URL: postgres://composer:composer@postgres:5432/composer
+    volumes:
+      - ./evals:/evals:ro
     depends_on:
       postgres:
         condition: service_healthy

@@ -61,7 +61,7 @@ func generate(t *testing.T, model *scriptedModel) (segment.Rule, error) {
 
 func generateWith(t *testing.T, model *scriptedModel, store AnswerStore, isNewAnswerWanted bool) (segment.Rule, error) {
 	t.Helper()
-	generator := NewSegmentGenerator(model, store, testLimits, slog.New(slog.DiscardHandler))
+	generator := NewSegmentGenerator(model, store, testLimits, &countingRecorder{}, slog.New(slog.DiscardHandler))
 	return generator.Generate(t.Context(), SegmentRequest{Brief: "brief", Cities: []string{"Ankara"}}, isNewAnswerWanted)
 }
 
@@ -82,8 +82,11 @@ func TestGenerateReportsTheProblemAndAsksAgain(t *testing.T) {
 
 func TestGenerateStopsAfterTheLastAttempt(t *testing.T) {
 	model := &scriptedModel{answers: []string{brokenAnswer, brokenAnswer, brokenAnswer, validAnswer}}
-	if _, err := generate(t, model); !errors.Is(err, ErrModelOutputInvalid) || len(model.requests) != maxAttempts {
-		t.Errorf("error = %v after %d requests", err, len(model.requests))
+	recorder := &countingRecorder{}
+	generator := NewSegmentGenerator(model, &memoryStore{answers: map[string]string{}}, testLimits, recorder, slog.New(slog.DiscardHandler))
+	_, err := generator.Generate(t.Context(), SegmentRequest{Brief: "brief", Cities: []string{"Ankara"}}, false)
+	if !errors.Is(err, ErrModelOutputInvalid) || len(model.requests) != maxAttempts || recorder.invalidCount != maxAttempts {
+		t.Errorf("error = %v after %d requests and %d counted answers", err, len(model.requests), recorder.invalidCount)
 	}
 }
 
@@ -150,7 +153,7 @@ func (m *silentModel) ProposeSegment(ctx context.Context, _ SegmentRequest) ([]b
 
 func TestGenerateStopsWhenTheTimeIsOver(t *testing.T) {
 	limits := GenerationLimits{MaxAttempts: maxAttempts, Timeout: time.Millisecond}
-	generator := NewSegmentGenerator(&silentModel{}, &memoryStore{}, limits, slog.New(slog.DiscardHandler))
+	generator := NewSegmentGenerator(&silentModel{}, &memoryStore{}, limits, &countingRecorder{}, slog.New(slog.DiscardHandler))
 	if _, err := generator.Generate(t.Context(), SegmentRequest{}, false); !errors.Is(err, ErrModelUnavailable) {
 		t.Errorf("error = %v, want ErrModelUnavailable", err)
 	}
@@ -160,3 +163,8 @@ func TestGenerateStopsWhenTheTimeIsOver(t *testing.T) {
 		t.Errorf("error = %v, want only context.Canceled", err)
 	}
 }
+
+// countingRecorder counts the invalid answers.
+type countingRecorder struct{ invalidCount int }
+
+func (r *countingRecorder) RecordInvalidAnswer(string) { r.invalidCount++ }

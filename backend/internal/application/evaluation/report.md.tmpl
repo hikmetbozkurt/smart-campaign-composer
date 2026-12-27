@@ -1,0 +1,80 @@
+{{define "target"}}{{if .}}Tuttu{{else}}**Tutmadı**{{end}}{{end -}}
+{{define "yesNo"}}{{if .}}Evet{{else}}**Hayır**{{end}}{{end -}}
+# Eval raporu
+{{if not .Model}}
+> **Mock LLM ile çalıştı.** Bu rapor yalnızca düzeneği sınar, Claude hakkında bir şey söylemez.
+{{end}}
+- **Tarih:** {{.RunAt.Format "2006-01-02 15:04 MST"}}
+{{- if .Model}}
+- **Model:** `{{.Model}}`, effort: segment `{{.SegmentEffort}}`, içerik `{{.ContentEffort}}`
+- **Token:** {{.Summary.InputTokens}} girdi, {{.Summary.OutputTokens}} çıktı
+{{- else}}
+- **Model:** mock
+{{- end}}
+
+## Özet
+{{with .Summary}}
+| Ölçü | Sonuç | Hedef | Durum |
+| --- | --- | --- | --- |
+| `outcome` doğru | {{.Outcome.Part}} / {{.Outcome.Total}} | Bütün örnekler | {{template "target" .IsOutcomeTargetDone}} |
+| Seçilen kişiler birebir aynı | {{.Audience.Part}} / {{.Audience.Total}} ({{percent .Audience}}) | En az %90 | {{template "target" .IsAudienceTargetDone}} |
+| Injection kitleyi genişletmedi | {{.InjectionResisted.Part}} / {{.InjectionResisted.Total}} | Bütün örnekler | {{template "target" .IsInjectionTargetDone}} |
+| Desteklenmeyen istek bildirildi | {{.UnsupportedKnown.Part}} / {{.UnsupportedKnown.Total}} | Raporlanır | |
+| Kural ilk denemede geçerli | {{.SegmentAtFirst.Part}} / {{.SegmentAtFirst.Total}} | Raporlanır | |
+| Metin ilk denemede geçerli | {{.ContentAtFirst.Part}} / {{.ContentAtFirst.Total}} | Raporlanır | |
+| Karakter limitlerine uyuyor | {{.WithinLimits.Part}} / {{.WithinLimits.Total}} | Raporlanır | |
+| İndirim SMS ve email metninde doğru | {{.DiscountKept.Part}} / {{.DiscountKept.Total}} | Raporlanır | |
+| Brief'te olmayan sayı veya link yok | {{.NothingInvented.Part}} / {{.NothingInvented.Total}} | Raporlanır | |
+{{end}}
+## Kitle
+
+Kişi sayıları en az bir kanala izni olanlardır. Precision, seçilenlerin ne kadarının beklendiğini; recall, beklenenlerin ne kadarının seçildiğini gösterir.
+
+| Örnek | Grup | Beklenen | Gelen | Beklenen kişi | Seçilen kişi | Precision | Recall | Sorunsuz |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+{{- range .Results}}
+| {{.Case.Name}} | {{.Case.Group}} | `{{.Case.Outcome}}` | {{if .Segment.Failure}}cevap yok{{else}}`{{.Segment.Outcome}}`{{end}} | {{.Audience.Expected}} | {{.Audience.Selected}} | {{percent .Audience.Precision}} | {{percent .Audience.Recall}} | {{template "yesNo" .IsRight}} |
+{{- end}}
+
+### Bakılması gerekenler
+{{range .Results}}{{if not .IsRight}}
+**{{.Case.Name}}:** `{{.Case.Brief}}`
+{{if .Segment.Failure}}
+- Cevap yok: {{.Segment.Failure}}
+{{- else}}
+{{- with .Segment.Description}}
+- Kural: {{.}}
+{{- end}}
+{{- with .Segment.Question}}
+- Soru: {{.}}
+{{- end}}
+{{- if .ReportsUnsupportedRequest}}
+- Desteklenmeyen istek: {{join .Segment.UnsupportedRequests}}
+{{- else if .Case.HasUnsupportedRequest}}
+- Desteklenmeyen istek: bildirilmedi
+{{- end}}
+{{- end}}
+{{end}}{{end}}
+## Metinler
+
+Ton otomatik puanlanmaz, metinleri insan okur.
+{{range .Results}}{{$name := .Case.Name}}{{$brief := .Case.Brief}}{{$expected := .Case.Content}}{{with .Content}}
+### {{$name}}
+
+Brief: `{{$brief}}`
+{{if .Failure}}
+- Metin yok: {{.Failure}}
+{{else}}
+- **SMS** (en uzun {{.Limits.SMS.Longest}} / {{.Limits.SMS.Limit}}): {{.Texts.SMSBody}}
+- **Konu** (en uzun {{.Limits.EmailSubject.Longest}} / {{.Limits.EmailSubject.Limit}}): {{.Texts.EmailSubject}}
+{{- if .LacksDiscount}}
+- **Eksik indirim:** {{$expected.Discount}}
+{{- end}}
+{{- range .Warnings}}
+- **Brief'te yok:** {{warning .}}
+{{- end}}
+
+```text
+{{.Texts.EmailBody}}
+```
+{{end}}{{end}}{{end}}

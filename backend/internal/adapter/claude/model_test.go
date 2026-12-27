@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/metrics"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/composer"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/content"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/segment"
@@ -22,7 +25,7 @@ const (
 )
 
 func newTestModel(server *fakeclaude.Server) *Model {
-	return NewModel(newTestSettings(server.URL), slog.New(slog.DiscardHandler))
+	return NewModel(newTestSettings(server.URL), metrics.NewLLMRecorder(prometheus.NewRegistry()), slog.New(slog.DiscardHandler))
 }
 
 func newTestSettings(baseURL string) Settings {
@@ -181,7 +184,7 @@ func TestCancelledStreamStopsTheRequest(t *testing.T) {
 func TestKeyChangesWithEverythingThatShapesTheAnswer(t *testing.T) {
 	settings := newTestSettings("http://localhost")
 	identifyWith := func(settings Settings, request composer.SegmentRequest) string {
-		return NewModel(settings, slog.New(slog.DiscardHandler)).IdentifySegment(request)
+		return NewModel(settings, metrics.NewLLMRecorder(prometheus.NewRegistry()), slog.New(slog.DiscardHandler)).IdentifySegment(request)
 	}
 	original := identifyWith(settings, newSegmentRequest())
 	if original == "" || identifyWith(settings, newSegmentRequest()) != original {
@@ -202,7 +205,7 @@ func TestKeyChangesWithEverythingThatShapesTheAnswer(t *testing.T) {
 		}
 	}
 
-	model := NewModel(settings, slog.New(slog.DiscardHandler))
+	model := NewModel(settings, metrics.NewLLMRecorder(prometheus.NewRegistry()), slog.New(slog.DiscardHandler))
 	params, err := model.newSegmentMessage(newSegmentRequest())
 	if err != nil {
 		t.Fatalf("newSegmentMessage: %v", err)
@@ -215,7 +218,7 @@ func TestKeyChangesWithEverythingThatShapesTheAnswer(t *testing.T) {
 
 // The API accepts only closed objects, and the schema must know every condition of the domain.
 func TestSegmentSchemaIsValidJSON(t *testing.T) {
-	params, err := NewModel(newTestSettings("http://localhost"), slog.New(slog.DiscardHandler)).newSegmentMessage(newSegmentRequest())
+	params, err := NewModel(newTestSettings("http://localhost"), metrics.NewLLMRecorder(prometheus.NewRegistry()), slog.New(slog.DiscardHandler)).newSegmentMessage(newSegmentRequest())
 	if err != nil {
 		t.Fatalf("newSegmentMessage: %v", err)
 	}

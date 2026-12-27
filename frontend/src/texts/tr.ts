@@ -135,8 +135,33 @@ export const texts = {
     channelClosed: { sms: 'SMS kanalı kapalı.', email: 'Email kanalı kapalı.' },
   },
 
+  campaigns: {
+    title: 'Önceki kampanyalar',
+    loading: 'Kampanyalar yükleniyor…',
+    empty: 'Henüz kampanya yok.',
+    failed: 'Kampanyalar alınamadı.',
+    statuses: {
+      draft: 'Taslak',
+      scheduled: 'Zamanlandı',
+      sending: 'Gönderiliyor',
+      completed: 'Tamamlandı',
+      cancelled: 'İptal edildi',
+    },
+  },
+
   approval: {
     title: 'Onay durumu',
+    open: 'Onayla',
+    approving: 'Onaylanıyor…',
+    dialogTitle: 'Kampanya gönderilsin mi?',
+    dialogHint:
+      'Onaydan sonra gönderim hemen başlar. Kampanya değiştirilemez, gönderim durdurulamaz.',
+    narrowingHint: 'İzni veya uygunluğu bu arada biten kişiler onayda çıkar, sayı azalabilir.',
+    messageCount: (count: string) => `${count} mesaj`,
+    channelClosed: 'Kapalı',
+    confirm: 'Onayla ve gönder',
+    cancel: 'Vazgeç',
+    refreshHint: 'Kitle önizlemeden sonra değişmiş olabilir. Kitleyi yenileyip tekrar bak.',
     ready: 'Taslak onaya hazır.',
     blocked: 'Taslak henüz onaylanamaz:',
     busy: 'İşlem sürüyor, bitmesini bekle.',
@@ -158,6 +183,63 @@ export const texts = {
       linkNotInBrief: (field: string, values: string) =>
         `${field}: brief’te geçmeyen link var (${values}).`,
     },
+  },
+
+  tracking: {
+    title: 'Gönderim',
+    approvedAt: (time: string) => `${time} tarihinde onaylandı. Artık değiştirilemez.`,
+    removedAtApproval: (count: string) =>
+      `Önizlemeden sonra izni veya uygunluğu bittiği için çıkan kişi: ${count}`,
+    connecting: 'Canlı durum bekleniyor…',
+    connectionLost: 'Bağlantı koptu, yeniden bağlanılıyor. Sayılar son bilinen haldir.',
+    finished: (finished: string, total: string) => `${finished} / ${total} mesaj sonuçlandı`,
+    counts: {
+      waiting: 'Bekleyen',
+      sent: 'Giden',
+      failed: 'Başarısız',
+      skipped: 'Atlanan (izin yok)',
+      unknown: 'Belirsiz',
+    },
+    unknownHint: 'Belirsiz: cevap alınamadı, mesaj gitmiş olabilir.',
+    rate: (count: string) => `Saniyede ${count} mesaj`,
+    paused: (time: string) => `Hız sınırı (429): kanal ${time} saatine kadar bekliyor`,
+  },
+
+  deliveries: {
+    title: 'Gönderim listesi',
+    statusFilter: 'Durum',
+    channelFilter: 'Kanal',
+    all: 'Hepsi',
+    snapshotHint: 'Durum seçiliyken liste kendiliğinden yenilenmez.',
+    refresh: 'Listeyi yenile',
+    loading: 'Liste yükleniyor…',
+    empty: 'Bu seçime uyan gönderim yok.',
+    columns: { person: 'Kişi', channel: 'Kanal', status: 'Durum', consent: 'İzin' },
+    statuses: {
+      queued: 'Bekliyor',
+      sending: 'Gönderiliyor',
+      sent: 'Gitti',
+      failed: 'Başarısız',
+      skipped: 'Atlandı',
+      unknown: 'Belirsiz',
+    },
+    reasons: {
+      consentWithdrawn: 'izin geri çekildi',
+      attemptsExhausted: 'deneme hakkı bitti',
+      deadlineExceeded: 'süre doldu',
+      rejected: 'provider reddetti',
+    } as Record<string, string>,
+    attempts: (count: number) => `${count} deneme`,
+    hasConsent: 'Var',
+    noConsent: 'Yok',
+    withdraw: 'İzni kapat',
+    grant: 'İzni aç',
+    changeConsent: (action: string, personAndChannel: string) => `${action}: ${personAndChannel}`,
+    consentFailed: (personAndChannel: string) => `İzin değiştirilemedi: ${personAndChannel}`,
+    consentHint: 'İzni kapatılan kişinin bekleyen mesajı sırası gelince atlanır, gönderilmez.',
+    previous: 'Önceki',
+    next: 'Sonraki',
+    page: (page: number) => `Sayfa ${page}`,
   },
 }
 

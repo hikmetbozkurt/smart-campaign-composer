@@ -89,7 +89,7 @@ func TestTheSameRequestsAtTheSameTimeAreAskedOnce(t *testing.T) {
 	for name, testCase := range testCases {
 		generators := map[string]func(ctx context.Context, model *slowModel, store AnswerStore) func(brief string) error{
 			"segment": func(ctx context.Context, model *slowModel, store AnswerStore) func(string) error {
-				generator := NewSegmentGenerator(model, store, testLimits, slog.New(slog.DiscardHandler))
+				generator := NewSegmentGenerator(model, store, testLimits, &countingRecorder{}, slog.New(slog.DiscardHandler))
 				return func(brief string) error {
 					rule, err := generator.Generate(ctx, SegmentRequest{Brief: brief, Cities: []string{"Ankara"}}, testCase.isNewAnswerWanted)
 					if err == nil && rule.Describe() != "Şehir: Ankara." {
@@ -99,7 +99,7 @@ func TestTheSameRequestsAtTheSameTimeAreAskedOnce(t *testing.T) {
 				}
 			},
 			"content": func(ctx context.Context, model *slowModel, store AnswerStore) func(string) error {
-				generator := NewContentGenerator(model, store, testLimits, slog.New(slog.DiscardHandler))
+				generator := NewContentGenerator(model, store, testLimits, &countingRecorder{}, slog.New(slog.DiscardHandler))
 				return func(brief string) error {
 					shown := &screen{texts: map[content.Field]string{}}
 					_, err := generator.Generate(ctx, ContentRequest{Brief: brief}, testCase.isNewAnswerWanted, shown)
@@ -140,7 +140,7 @@ func TestOneMarketerLeavingDoesNotStopTheOther(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		model := &slowModel{}
 		store := &lockedStore{memory: memoryStore{answers: map[string]string{}}}
-		generator := NewSegmentGenerator(model, store, testLimits, slog.New(slog.DiscardHandler))
+		generator := NewSegmentGenerator(model, store, testLimits, &countingRecorder{}, slog.New(slog.DiscardHandler))
 		request := SegmentRequest{Brief: "a", Cities: []string{"Ankara"}}
 		leavingCtx, leave := context.WithCancel(t.Context())
 

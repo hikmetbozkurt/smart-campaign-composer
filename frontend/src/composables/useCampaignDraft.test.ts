@@ -6,6 +6,7 @@ import { readCampaignId, writeCampaignId } from '../services/campaignAddress'
 import * as campaignService from '../services/campaignService'
 import { generateContent } from '../services/contentStreamService'
 import {
+  buildApprovedCampaign,
   buildBriefCampaign,
   buildReadyCampaign,
   buildSegmentCampaign,
@@ -229,4 +230,22 @@ it('starts over with an empty page', async () => {
   draft.startNewCampaign()
   expect(draft.campaign.value).toBeNull()
   expect(readCampaignId()).toBeNull()
+})
+
+it('asks again when the answer to the approval is lost', async () => {
+  const approved = buildApprovedCampaign()
+  service.approveCampaign.mockRejectedValueOnce(connectionLost).mockResolvedValueOnce(approved)
+  const draft = await openReadyCampaign()
+  await draft.approveCampaign()
+  expect(draft.campaign.value).toEqual(approved)
+  expect(draft.failure.value).toBeNull()
+})
+
+it('does not repeat a refused approval', async () => {
+  service.approveCampaign.mockRejectedValue(new ApiError(versionConflictCode, 'Değişti'))
+  const draft = await openReadyCampaign()
+  await draft.approveCampaign()
+  expect(service.approveCampaign).toHaveBeenCalledTimes(1)
+  expect(draft.failure.value?.task).toBe('approval')
+  expect(draft.campaign.value?.status).toBe('draft')
 })

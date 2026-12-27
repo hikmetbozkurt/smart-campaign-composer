@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/metrics"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/postgres"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/composer"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/seed"
@@ -83,12 +85,14 @@ func newCampaignAPI(t *testing.T) *campaignAPI {
 	model := &fixedModel{answer: twoConditionsAnswer}
 	writer := &scriptedWriter{answers: []string{shortContent}}
 	answers := postgres.NewAnswerStore(pool, time.Hour)
+	recorder := metrics.NewLLMRecorder(prometheus.NewRegistry())
 	limits := composer.GenerationLimits{MaxAttempts: 3, Timeout: time.Minute}
 	service := composer.NewService(postgres.NewCampaignStore(pool, time.Hour), postgres.NewAudienceStore(pool, time.Hour),
-		composer.NewSegmentGenerator(model, answers, limits, logger), composer.NewContentGenerator(writer, answers, limits, logger),
+		composer.NewSegmentGenerator(model, answers, limits, recorder, logger), composer.NewContentGenerator(writer, answers, limits, recorder, logger),
 		func() time.Time { return now })
 	mux := http.NewServeMux()
 	NewCampaignHandler(service, logger).RegisterRoutes(mux)
+	NewTrackingHandler(postgres.NewTrackingStore(pool), progressInterval, t.Context().Done(), logger).RegisterRoutes(mux)
 	return &campaignAPI{mux: mux, model: model, writer: writer, pool: pool}
 }
 

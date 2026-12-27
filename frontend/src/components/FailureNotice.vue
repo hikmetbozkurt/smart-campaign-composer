@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 import type { DraftFailure } from '../composables/useCampaignDraft'
-import { versionConflictCode } from '../services/apiClient'
+import { approvalBlockedCode, notEditableCode, versionConflictCode } from '../services/apiClient'
 import { texts } from '../texts/tr'
 
 const props = defineProps<{ failure: DraftFailure | null; hasUnsavedBrief: boolean }>()
@@ -23,12 +23,15 @@ const isRetryOffered = computed(() => {
 })
 
 // Repeating a request with an old version always fails.
-const isConflict = computed(() => props.failure?.error.code === versionConflictCode)
+const isConflict = computed(() =>
+  [versionConflictCode, notEditableCode].includes(props.failure?.error.code ?? ''),
+)
 </script>
 
 <template>
   <div v-if="failure" role="alert" class="notice">
     <p>{{ failure.error.message }}</p>
+    <p v-if="failure.error.code === approvalBlockedCode">{{ texts.approval.refreshHint }}</p>
     <template v-if="isConflict">
       <p class="hint">{{ texts.failure.conflictHint }}</p>
       <div>

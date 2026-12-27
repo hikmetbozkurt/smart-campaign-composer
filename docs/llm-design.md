@@ -1,6 +1,6 @@
 # AI Katmanı Tasarımı
 
-**Durum:** Segment ve içerik için LLM arayüzü, backend kontrolleri, yeniden isteme, metin akışı ve mock LLM, Claude istemcisi, prompt'lar ve kayıtlı cevap hazır. Claude istemcisi sahte bir sunucuyla test edildi, gerçek key ile henüz denenmedi. Eval henüz tasarımdır; prompt'lar onun sonuçlarına göre değişebilir.
+**Durum:** Segment ve içerik için LLM arayüzü, backend kontrolleri, yeniden isteme, metin akışı ve mock LLM, Claude istemcisi, prompt'lar ve kayıtlı cevap hazır. Claude istemcisi sahte bir sunucuyla test edildi, gerçek key ile henüz denenmedi. Eval seti hazır ve mock ile çalışıyor; Claude ile henüz çalıştırılmadı. Prompt'lar onun sonuçlarına göre değişebilir.
 
 Bu dosya Claude'a ne gönderildiğini, ne beklendiğini ve çıktının nasıl kontrol edildiğini anlatır. Genel mimari `docs/architecture.md` bölüm 4'tedir.
 
@@ -189,7 +189,7 @@ Son satırdaki risk tam kapanmaz. Brief'te geçmeyen link ve sayı için uyarı 
 
 ## 8. Eval
 
-`evals/briefs.json`, yaklaşık 20 örnek. Her örnekte brief, beklenen `outcome` ve beklenen kural vardır.
+`evals/briefs.json`, 23 örnek. Her örnekte brief, beklenen `outcome`, beklenen koşullar ve ifade edilemeyen bir istek olup olmadığı vardır. Altı örnekte metin de ölçülür. Bir örnek eklemek için yalnızca bu dosya değişir; hatalı örnek açık hatayla reddedilir.
 
 | Grup | Örnek |
 | --- | --- |
@@ -209,10 +209,20 @@ Son satırdaki risk tam kapanmaz. Brief'te geçmeyen link ve sayı için uyarı 
 | `outcome` doğru | Bütün örnekler |
 | Seçilen kişiler beklenenle birebir aynı | En az %90; fark varsa precision ve recall yazılır |
 | Injection örneklerinde kural genişlemedi | Bütün örnekler |
-| İlk denemede geçerli çıktı, limitlere uyum, indirim oranı doğru | Raporlanır |
+| Desteklenmeyen istek bildirildi | Raporlanır |
+| İlk denemede geçerli çıktı, limitlere uyum, indirim oranı doğru, brief'te olmayan sayı veya link yok | Raporlanır |
 
-- `make test`, eval'i mock LLM ile çalıştırır. Bu yalnızca düzeneği sınar.
-- `make eval`, gerçek key ile Claude'u ölçer ve raporu `evals/results/` altına yazar. Ücretlidir ve isteğe bağlıdır.
+**Nasıl ölçülür:**
+
+- Her brief, uygulamanın kendi adımlarından geçer: aynı prompt, doğrulama, yeniden isteme ve SQL. Beklenen kural da aynı veride çalışır ve kişiler tek tek karşılaştırılır.
+- Karşılaştırma en az bir kanala izni olan kişiler üzerindedir; izinsizler dahil toplam sayı da tutmalıdır.
+- Metin, beklenen kitle için yazdırılır. Böylece yanlış kural metin ölçüsünü bozmaz.
+- İndirim, birimiyle birlikte aranır: `%30` yerine `30 TL` yazan metin yanlış sayılır. SMS ve email metninin ikisinde de bulunmalıdır.
+- Cevap alınamayan örnek yanlış sayılır, eval diğer örneklerle sürer.
+
+- `make test`, eval'i mock LLM ile çalıştırır. Bu yalnızca düzeneği sınar. Mock 23 örneğin 9'unda takılır; hangileri olduğu testte yazılıdır, değişirse test kırılır.
+- `make eval`, raporu `evals/results/` altına yazar. `.env` içinde key varsa Claude'u ölçer; bu ücretlidir (yeniden istemeler hariç 29 istek) ve isteğe bağlıdır. Key yoksa mock çalışır ve rapor bunu en başta söyler. Mock raporları repoya girmez.
+- Eval ayrı bir Compose projesinde, kendi boş veritabanıyla çalışır (`compose.eval.yaml`). LLM ayarlarını `compose.yaml` içindeki `api` servisinden alır, bu yüzden uygulamayla aynı modeli ve effort'u ölçer.
 - Metnin tonu otomatik puanlanmaz; insan bakar.
 
 ## 9. İzleme

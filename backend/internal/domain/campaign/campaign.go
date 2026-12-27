@@ -27,6 +27,15 @@ const (
 	StatusCancelled Status = "cancelled"
 )
 
+// IsFinal means that no message of the campaign will change any more.
+func (s Status) IsFinal() bool { return s == StatusCompleted || s == StatusCancelled }
+
+// Progress is the live state of a campaign. Channels has only the channels with deliveries.
+type Progress struct {
+	Status   Status
+	Channels map[delivery.Channel]delivery.ChannelProgress
+}
+
 var (
 	ErrBriefInvalid    = errors.New("campaign brief is empty or too long")
 	ErrNotFound        = errors.New("campaign not found")

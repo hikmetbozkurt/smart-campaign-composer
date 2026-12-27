@@ -1,6 +1,6 @@
 # API Sözleşmesi
 
-**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: `system`, `cities`, kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment`, `audience`, `content`, `channels`, `previews` ve `approval` endpoint'leri. Diğerleri tasarımdır.
+**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: `system`, `cities`, kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment`, `audience`, `content`, `channels`, `previews`, `approval`, `events`, `deliveries` ve `consents` endpoint'leri. `cancellation` tasarımdır.
 
 **Henüz olmayanlar:** Tarih seçerek onaylama yoktur. `approval` isteğinde `scheduledAt` yalnızca `null` olabilir veya yazılmaz, dolu gelirse 400 `requestInvalid` döner. Kampanyadaki `scheduledAt` alanı ve `scheduled` durumu da zamanlama işiyle eklenir.
 
@@ -33,8 +33,8 @@
 | `POST /api/campaigns/{id}/approval` | `{ version, scheduledAt }` | Kampanya; `scheduledAt` `null` ise hemen |
 | `POST /api/campaigns/{id}/cancellation` | | Zamanı gelmemiş kampanyayı iptal eder |
 | `GET /api/campaigns/{id}/events` | | Canlı durum, **SSE akışı** |
-| `GET /api/campaigns/{id}/deliveries` | `?status=&channel=&cursor=` | Gönderimler, sayfa başına 50 |
-| `PUT /api/users/{id}/consents/{channel}` | `{ isGranted }` | İzni değiştirir |
+| `GET /api/campaigns/{id}/deliveries` | `?status=&channel=&cursor=` | Gönderimler, sayfa başına 50 (bölüm 3.2) |
+| `PUT /api/users/{id}/consents/{channel}` | `{ isGranted }` | `{ isGranted }`; izni değiştirir (bölüm 3.2) |
 
 `{channel}`: `sms` veya `email`.
 
@@ -127,6 +127,36 @@ Arayüz onay kararını kendisi hesaplamaz, `approvalBlockers` alanını kullan�
 
 Kişinin izni olmayan veya kapalı olan kanal `null` olur. Önce her açık kanaldan ulaşılan kişiler gelir. İçerik veya kitle yoksa liste boştur. Onaydan sonra metinler kuyruktaki mesajlardan okunur; kişinin bilgisi sonradan değişse de metin ve `limitReport` değişmez.
 
+### 3.2 Gönderimler ve izin
+
+```json
+{
+  "deliveries": [
+    {
+      "id": "0198c0de-0000-7000-8000-000000000001",
+      "userId": 42,
+      "firstName": "Ayşe",
+      "lastName": "Kaya",
+      "city": "İstanbul",
+      "channel": "sms",
+      "status": "skipped",
+      "statusReason": "consentWithdrawn",
+      "attemptCount": 0,
+      "hasConsent": false
+    }
+  ],
+  "nextCursor": "0_0198c0de-0000-7000-8000-000000000001"
+}
+```
+
+- **Sayfalama:** Sonraki sayfa için `nextCursor` değeri `cursor` olarak gönderilir; son sayfada `null` olur. Değeri istemci yorumlamaz. Süzme yokken veya yalnızca kanal seçiliyken sıra değişmez, kayıt atlanmaz ve tekrar etmez. `status` seçiliyken sıra, o duruma geçiş zamanıdır: arada bu duruma geçen kayıt sona eklenir, atlanmaz. Durumdan çıkıp geri dönen kayıt (`queued`, `sending`) yeniden görünebilir. Tam o anda kaydedilmekte olan bir satır ancak liste yenilenince görünebilir.
+- **Süzme:** `status` ve `channel` boş bırakılabilir. Bilinmeyen değer veya geçersiz `cursor` 400 `requestInvalid` alır.
+- **`statusReason`:** `consentWithdrawn`, `attemptsExhausted`, `deadlineExceeded`, `rejected` veya `null`.
+- **`hasConsent`** kişinin o kanaldaki şu anki iznidir, onay anındaki değil.
+- Adres ve telefon yanıtta yoktur. Taslakta liste boştur.
+
+**İzin değiştirme** bütün kampanyaları etkiler. İzni kapatılan kişinin bekleyen mesajı hemen değil, worker sırası gelince `skipped` olur; sonucu belirsiz bir denemesi varsa `unknown` olur (mimari bölüm 6.3). İzin yeniden açılınca `skipped` mesaj geri gelmez. `isGranted` yoksa 400, kişi yoksa 404 döner.
+
 ## 4. Koşul düzeltme
 
 `conditions`, kalması istenen koşulların tam listesidir. Her koşul, kampanyada geldiği gibi bütün alanlarıyla gönderilir. Listede olmayan koşul silinir.
@@ -174,6 +204,11 @@ Tarayıcının `EventSource` arayüzüyle okunur. Bağlanınca ve sonra saniyede
 event: progress
 data: {"status":"sending","channels":{"sms":{"queued":410,"sending":12,"sent":420,"failed":1,"skipped":6,"unknown":1,"sentPerSecond":88,"pausedUntil":null}}}
 ```
+
+- **`channels`** yalnızca gönderimi olan kanalları içerir. Taslakta boştur, akış onayı bekler.
+- **`sentPerSecond`** bu kampanyanın son 3 saniyedeki ortalamasıdır. **`pausedUntil`** bütün kanalın 429 molasıdır; mola yoksa veya bittiyse `null` olur.
+- **Kopma:** İlk event her zaman tam durumdur, kaçan event sorunu yoktur. `EventSource` kopan bağlantıyı kendisi yeniler, ama proxy hata sayfası dönerse vazgeçer; arayüz bu durumda 2 saniye sonra yeni bağlantı açar.
+- `api` kapanırken açık akışları bitirir.
 
 `status` değeri `completed` veya `cancelled` olunca sunucu son event'i yollar ve akışı kapatır; arayüz de `EventSource` nesnesini kapatır, yoksa tarayıcı yeniden bağlanır.
 

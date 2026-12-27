@@ -49,6 +49,8 @@ type environment struct {
 	pool        *pgxpool.Pool
 	databaseURL string
 	providerURL string
+	// workerURL belongs to the worker that was started last.
+	workerURL string
 
 	mutex    sync.Mutex
 	arrivals []arrival
@@ -172,6 +174,7 @@ func (e *environment) startWorker() (stop func()) {
 	if err != nil {
 		e.t.Fatalf("listen: %v", err)
 	}
+	e.workerURL = "http://" + listener.Addr().String()
 	settings := config.WorkerConfig{
 		DatabaseURL: e.databaseURL, ReadinessTimeout: testTimeout, ShutdownTimeout: testTimeout, StoreTimeout: testTimeout, FinalCheckTimeout: testTimeout,
 		ProviderURL: e.providerURL, ProviderTimeout: testTimeout, SendRatePerSecond: 90, SlotTolerance: 100 * time.Millisecond,
@@ -418,6 +421,37 @@ func TestRateLimitWithoutRetryAfterPausesTheChannelForAnExpiredMessage(t *testin
 	// The shortest first wait is half of the base delay, 10 ms.
 	env.expectTexts("channels with a pause", `SELECT l.channel FROM channel_limits l JOIN deliveries d ON d.channel = l.channel
 		JOIN delivery_attempts a ON a.delivery_id = d.id WHERE l.paused_until > a.started_at + interval '10 ms'`, "sms")
+}
+
+func TestWorkerCountsItsResults(t *testing.T) {
+	env := startEnvironment(t, 3, "sms")
+	env.execute("UPDATE channel_consents SET is_granted = false WHERE user_id = 3")
+	env.queueFaults(mockprovider.FaultRateLimitedSeconds, mockprovider.FaultUnavailable)
+	env.startWorker()
+	env.awaitEmptyQueue("sms")
+
+	response, err := http.Get(env.workerURL + "/metrics")
+	if err != nil {
+		t.Fatalf("GET /metrics: %v", err)
+	}
+	defer response.Body.Close()
+	metricsText, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read the metrics: %v", err)
+	}
+	for _, expected := range []string{
+		`composer_deliveries_finished_total{channel="sms",status="sent"} 2`,
+		`composer_deliveries_finished_total{channel="sms",status="skipped"} 1`,
+		`composer_provider_attempts_total{channel="sms",outcome="rateLimited"} 1`,
+		`composer_provider_attempts_total{channel="sms",outcome="uncertain"} 1`,
+		`composer_provider_attempts_total{channel="sms",outcome="accepted"} 2`,
+		`composer_delivery_retries_total{channel="sms"} 2`,
+		`composer_provider_request_duration_seconds_count{channel="sms"} 4`,
+	} {
+		if !strings.Contains(string(metricsText), expected+"\n") {
+			t.Errorf("metrics have no %q", expected)
+		}
+	}
 }
 
 func TestStoppedWorkerFinishesWhatItBegan(t *testing.T) {

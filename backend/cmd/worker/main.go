@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/httpapi"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/metrics"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/postgres"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/provider"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/dispatch"
@@ -56,6 +57,7 @@ func serve(ctx context.Context, settings config.WorkerConfig, logger *slog.Logge
 	}
 	defer pool.Close()
 
+	registry := metrics.NewRegistry()
 	retry := delivery.RetryPolicy(settings.Retry)
 	store := postgres.NewDeliveryStore(pool, postgres.DeliverySettings{
 		LeaseDuration: settings.LeaseDuration,
@@ -63,7 +65,7 @@ func serve(ctx context.Context, settings config.WorkerConfig, logger *slog.Logge
 		SlotTolerance: settings.SlotTolerance,
 		Retry:         retry,
 	})
-	dispatcher := dispatch.NewDispatcher(store, provider.NewClient(settings.ProviderURL, settings.ProviderTimeout, logger),
+	dispatcher := dispatch.NewDispatcher(metrics.NewMeasuredQueue(store, registry), provider.NewClient(settings.ProviderURL, settings.ProviderTimeout, logger),
 		dispatch.Settings{
 			Channels:          []delivery.Channel{delivery.ChannelSMS, delivery.ChannelEmail},
 			BatchSize:         settings.ClaimBatchSize,
@@ -74,6 +76,7 @@ func serve(ctx context.Context, settings config.WorkerConfig, logger *slog.Logge
 		}, rand.Float64, logger)
 	mux := http.NewServeMux()
 	httpapi.NewHealthHandler(pool, settings.ReadinessTimeout, logger).RegisterRoutes(mux)
+	metrics.RegisterRoutes(mux, registry, logger)
 
 	// A failing health server stops the sending too, otherwise the process would wait forever.
 	ctx, stop := context.WithCancel(ctx)

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -29,15 +30,22 @@ type Settings struct {
 	ContentEffort string
 }
 
+// UsageRecorder adds up what the requests cost.
+type UsageRecorder interface {
+	RecordAnswer(call string, duration time.Duration, inputTokens, outputTokens int64)
+	RecordFailure(call string, duration time.Duration)
+}
+
 // Model asks Claude. It never falls back to another model or to the mock.
 type Model struct {
 	client   anthropic.Client
 	settings Settings
+	recorder UsageRecorder
 	logger   *slog.Logger
 }
 
 // NewModel creates a Model.
-func NewModel(settings Settings, logger *slog.Logger) *Model {
+func NewModel(settings Settings, recorder UsageRecorder, logger *slog.Logger) *Model {
 	client := anthropic.NewClient(
 		// Every setting comes from Settings, not from variables that the SDK reads on its own.
 		option.WithoutEnvironmentDefaults(),
@@ -45,7 +53,7 @@ func NewModel(settings Settings, logger *slog.Logger) *Model {
 		option.WithBaseURL(settings.BaseURL),
 		option.WithMaxRetries(settings.MaxRetries),
 	)
-	return &Model{client: client, settings: settings, logger: logger}
+	return &Model{client: client, settings: settings, recorder: recorder, logger: logger}
 }
 
 // IdentifySegment implements composer.SegmentModel.
@@ -113,6 +121,10 @@ func (m *Model) StreamContent(ctx context.Context, request composer.ContentReque
 func (m *Model) reportFailure(ctx context.Context, call string, startedAt time.Time, err error) error {
 	m.logger.WarnContext(ctx, "claude gave no answer", "call", call, "model", m.settings.Model,
 		"durationMs", time.Since(startedAt).Milliseconds(), "error", err)
+	// A marketer who left is not a failure of Claude. An answer that came too late is one.
+	if !errors.Is(ctx.Err(), context.Canceled) {
+		m.recorder.RecordFailure(call, time.Since(startedAt))
+	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -125,6 +137,7 @@ func (m *Model) checkAnswer(ctx context.Context, call string, params anthropic.M
 		"promptVersion", identifyPrompt(params), "stopReason", message.StopReason,
 		"durationMs", time.Since(startedAt).Milliseconds(),
 		"inputTokens", message.Usage.InputTokens, "outputTokens", message.Usage.OutputTokens)
+	m.recorder.RecordAnswer(call, time.Since(startedAt), message.Usage.InputTokens, message.Usage.OutputTokens)
 	switch message.StopReason {
 	case anthropic.StopReasonEndTurn:
 		return nil

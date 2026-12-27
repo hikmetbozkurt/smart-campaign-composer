@@ -67,7 +67,7 @@ func generateContent(t *testing.T, model *scriptedWriter) (content.Content, *scr
 func generateContentWith(t *testing.T, model *scriptedWriter, store AnswerStore, isNewAnswerWanted bool) (content.Content, *screen, error) {
 	t.Helper()
 	shown := &screen{texts: map[content.Field]string{}}
-	generator := NewContentGenerator(model, store, testLimits, slog.New(slog.DiscardHandler))
+	generator := NewContentGenerator(model, store, testLimits, &countingRecorder{}, slog.New(slog.DiscardHandler))
 	generated, err := generator.Generate(t.Context(), ContentRequest{Brief: "brief"}, isNewAnswerWanted, shown)
 	return generated, shown, err
 }

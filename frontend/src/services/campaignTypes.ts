@@ -27,6 +27,8 @@ export interface Audience {
   sms: number
   email: number
   calculatedAt: string
+  /** Null for a draft. */
+  removedAtApproval: number | null
 }
 
 export interface ContentTexts {
@@ -52,6 +54,9 @@ export interface LimitReport {
 export type ApprovalBlocker =
   'segmentMissing' | 'clarificationNeeded' | 'audienceEmpty' | 'contentMissing' | 'limitExceeded'
 
+/** Why an approval was refused: the state of now, not of the preview. */
+export type ApprovalBlockedDetails = Pick<Campaign, 'approvalBlockers' | 'limitReport'>
+
 export interface ContentWarning {
   code: 'numberNotInBrief' | 'linkNotInBrief'
   field: ContentField
@@ -66,10 +71,19 @@ export interface SimilarCampaignWarning {
 
 export type CampaignWarning = ContentWarning | SimilarCampaignWarning
 
+export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'completed' | 'cancelled'
+
+export interface CampaignSummary {
+  id: string
+  status: CampaignStatus
+  brief: string
+  createdAt: string
+}
+
 export interface Campaign {
   id: string
   version: number
-  status: string
+  status: CampaignStatus
   brief: string
   segment: Segment | null
   audience: Audience | null
@@ -79,6 +93,8 @@ export interface Campaign {
   approvalBlockers: ApprovalBlocker[]
   warnings: CampaignWarning[]
   createdAt: string
+  /** Null for a draft. */
+  approvedAt: string | null
 }
 
 export interface Preview {

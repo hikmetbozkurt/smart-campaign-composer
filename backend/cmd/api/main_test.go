@@ -39,6 +39,7 @@ func startServer(t *testing.T, databaseURL string, claudeSettings config.ClaudeC
 		ReadinessTimeout:      testTimeout,
 		ShutdownTimeout:       testTimeout,
 		SimilarCampaignPeriod: time.Hour,
+		ProgressInterval:      time.Second,
 		LLMMaxAttempts:        1,
 		LLMSegmentTimeout:     testTimeout,
 		LLMContentTimeout:     testTimeout,
@@ -84,6 +85,24 @@ func TestServeReportsReadinessAndShutsDown(t *testing.T) {
 				t.Fatal("serve did not stop after its context was cancelled")
 			}
 		})
+	}
+}
+
+func TestMetricsWorkWithoutTheDatabase(t *testing.T) {
+	const queueMetric = `composer_queue_waiting{channel="sms"} 0`
+	for databaseURL, hasQueue := range map[string]bool{createSeededDatabase(t): true, unreachableDatabaseURL: false} {
+		address, _, _ := startServer(t, databaseURL, config.ClaudeConfig{})
+		client := http.Client{Timeout: testTimeout}
+		response, err := client.Get(address + "/metrics")
+		if err != nil {
+			t.Fatalf("GET /metrics: %v", err)
+		}
+		metricsText, err := io.ReadAll(response.Body)
+		response.Body.Close()
+		if err != nil || response.StatusCode != http.StatusOK || !strings.Contains(string(metricsText), "go_goroutines ") ||
+			strings.Contains(string(metricsText), queueMetric) != hasQueue {
+			t.Errorf("metrics with a database %t = %d, %v, %s", hasQueue, response.StatusCode, err, metricsText)
+		}
 	}
 }
 
@@ -194,6 +213,23 @@ func TestClaudeIsAskedOnlyWhenItIsNeeded(t *testing.T) {
 		t.Errorf("status %d, body %s, want llmUnavailable", response.StatusCode, body)
 	}
 	expectRequests(5)
+
+	metricsResponse, err := http.Get(address + "/metrics")
+	if err != nil {
+		t.Fatalf("GET /metrics: %v", err)
+	}
+	defer metricsResponse.Body.Close()
+	metricsText, _ := io.ReadAll(metricsResponse.Body)
+	for _, expected := range []string{
+		`composer_llm_request_duration_seconds_count{call="segment",result="answered"} 1`,
+		`composer_llm_request_duration_seconds_count{call="content",result="answered"} 2`,
+		// The retries of the client belong to one request.
+		`composer_llm_request_duration_seconds_count{call="segment",result="failed"} 1`,
+	} {
+		if !strings.Contains(string(metricsText), expected+"\n") {
+			t.Errorf("metrics have no %q", expected)
+		}
+	}
 }
 
 func TestSystemTellsWhichLLMRuns(t *testing.T) {

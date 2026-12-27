@@ -40,6 +40,7 @@ var internalError = apiError{nil, http.StatusInternalServerError, "internalError
 var apiErrors = []apiError{
 	{errRequestInvalid, http.StatusBadRequest, "requestInvalid", messageRequestInvalid},
 	{campaign.ErrNotFound, http.StatusNotFound, "notFound", messageNotFound},
+	{delivery.ErrPersonNotFound, http.StatusNotFound, "notFound", messagePersonNotFound},
 	{campaign.ErrVersionConflict, http.StatusConflict, "versionConflict", messageVersionConflict},
 	{campaign.ErrNotEditable, http.StatusConflict, "campaignNotEditable", messageCampaignNotEditable},
 	{campaign.ErrBriefInvalid, http.StatusUnprocessableEntity, "briefInvalid", messageBriefInvalid},

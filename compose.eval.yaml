@@ -1,0 +1,16 @@
+# Adds the eval to compose.yaml. It runs as a project of its own, so it never touches the campaigns
+# of the application and always starts with fresh seed data. Use it only with
+# "-p smart-campaign-composer-eval", as "make eval" does: COMPOSE_PROJECT_NAME would replace the name below.
+name: smart-campaign-composer-eval
+
+services:
+  eval:
+    # The same LLM settings as the application: the eval must measure what the marketer uses.
+    extends:
+      file: compose.yaml
+      service: api
+    build:
+      target: eval
+    command: ["/evals"]
+    volumes:
+      - ./evals:/evals
