@@ -4,7 +4,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API ve arayüz hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay ve gönderim henüz yok.
+**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API ve arayüz hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay API'de hazırdır ve mesajları kuyruğa yazar; arayüzde onay düğmesi ve gönderim henüz yok.
 
 ## Kurulum
 
@@ -47,8 +47,15 @@ Aşağıdaki istekler Postman ile de gönderilebilir. Bütün endpoint'ler [docs
 | Metni düzenle | `PUT http://localhost:8081/api/campaigns/{id}/content` | `{ "version": 4, "smsBody": "Merhaba {{first_name}}", "emailSubject": "Konu", "emailBody": "Metin" }` |
 | Kanal seç | `PUT http://localhost:8081/api/campaigns/{id}/channels` | `{ "version": 5, "channels": ["sms"] }` |
 | Önizle | `GET http://localhost:8081/api/campaigns/{id}/previews` | |
+| Onayla | `POST http://localhost:8081/api/campaigns/{id}/approval` | `{ "version": 6 }` |
 
 `{id}` ilk yanıttadır. Her değişiklik `version` değerini bir artırır; sonraki istekte son yanıttaki değer gönderilir. Temiz kurulumda bu brief 791 kişi bulur.
+
+Onay `version` değerini artırmaz. Onaylanan kampanya artık değiştirilemez, mesajları kuyrukta bekler. Kuyruğa bakmak için:
+
+```bash
+docker compose exec postgres psql -U composer -c "SELECT channel, status, count(*) FROM deliveries GROUP BY 1, 2"
+```
 
 Metin üretimi parça parça gelir (server-sent events). Son event `completed` ise kampanya kaydedilmiştir; limit raporu `limitReport`, onayı durduran nedenler `approvalBlockers` alanındadır. Akışı terminalde görmek için:
 

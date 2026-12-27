@@ -19,8 +19,8 @@ const (
 // Warning lists the suspicious values of one text.
 type Warning struct {
 	Code   WarningCode `json:"code"`
-	Field  Field       `json:"field"`
-	Values []string    `json:"values"`
+	Field  Field       `json:"field,omitempty"`
+	Values []string    `json:"values,omitempty"`
 }
 
 var (

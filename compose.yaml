@@ -40,6 +40,8 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       READINESS_TIMEOUT: 2s
       SHUTDOWN_TIMEOUT: 8s
+      # A draft with the same rule and texts as a campaign approved in this period gets a warning.
+      SIMILAR_CAMPAIGN_PERIOD: 24h
       # Empty key: the mock LLM runs.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_BASE_URL: https://api.anthropic.com

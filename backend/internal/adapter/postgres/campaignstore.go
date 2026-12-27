@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,12 +15,12 @@ import (
 
 // CampaignStore keeps the campaigns with their briefs, texts and channels.
 type CampaignStore struct {
-	pool *pgxpool.Pool
+	campaignRecords
 }
 
-// NewCampaignStore creates a CampaignStore.
-func NewCampaignStore(pool *pgxpool.Pool) *CampaignStore {
-	return &CampaignStore{pool: pool}
+// NewCampaignStore creates a CampaignStore. See campaignRecords for similarPeriod.
+func NewCampaignStore(pool *pgxpool.Pool, similarPeriod time.Duration) *CampaignStore {
+	return &CampaignStore{campaignRecords{pool: pool, similarPeriod: similarPeriod}}
 }
 
 // Create stores a new draft and returns it.
@@ -31,7 +32,7 @@ func (s *CampaignStore) Create(ctx context.Context, brief string) (campaign.Camp
 		if err != nil {
 			return err
 		}
-		created, err = readCampaign(ctx, tx, campaignID)
+		created, err = s.readCampaign(ctx, tx, campaignID)
 		return err
 	})
 	if err != nil {
@@ -42,7 +43,7 @@ func (s *CampaignStore) Create(ctx context.Context, brief string) (campaign.Camp
 
 // List returns every campaign, the newest first.
 func (s *CampaignStore) List(ctx context.Context) ([]campaign.Summary, error) {
-	rows, _ := s.pool.Query(ctx, "SELECT id::text, status, brief, created_at FROM campaigns ORDER BY created_at DESC, id DESC")
+	rows, _ := s.pool.Query(ctx, "SELECT c.id::text, "+statusExpression+", c.brief, c.created_at FROM campaigns c ORDER BY c.created_at DESC, c.id DESC")
 	summaries, err := pgx.CollectRows(rows, pgx.RowToStructByPos[campaign.Summary])
 	if err != nil {
 		return nil, fmt.Errorf("list campaigns: %w", err)
@@ -56,7 +57,7 @@ func (s *CampaignStore) Find(ctx context.Context, campaignID string) (campaign.C
 	snapshot := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
 	err := pgx.BeginTxFunc(ctx, s.pool, snapshot, func(tx pgx.Tx) error {
 		var err error
-		found, err = readCampaign(ctx, tx, campaignID)
+		found, err = s.readCampaign(ctx, tx, campaignID)
 		return err
 	})
 	if err != nil {
@@ -68,7 +69,7 @@ func (s *CampaignStore) Find(ctx context.Context, campaignID string) (campaign.C
 // ChangeBrief replaces the brief of a draft and removes everything that was made from the old one.
 // See changeDraft for version and result.
 func (s *CampaignStore) ChangeBrief(ctx context.Context, campaignID string, version int, brief string) (campaign.Campaign, error) {
-	changed, err := changeDraft(ctx, s.pool, campaignID, version, func(tx pgx.Tx, _ []byte) error {
+	changed, err := s.changeDraft(ctx, campaignID, version, func(tx pgx.Tx, _ []byte) error {
 		if err := deleteAudience(ctx, tx, campaignID); err != nil {
 			return err
 		}
@@ -87,7 +88,7 @@ func (s *CampaignStore) ChangeBrief(ctx context.Context, campaignID string, vers
 
 // SaveContent replaces the texts of a draft. See changeDraft for version and result.
 func (s *CampaignStore) SaveContent(ctx context.Context, campaignID string, version int, texts content.Texts) (campaign.Campaign, error) {
-	saved, err := changeDraft(ctx, s.pool, campaignID, version, func(tx pgx.Tx, _ []byte) error {
+	saved, err := s.changeDraft(ctx, campaignID, version, func(tx pgx.Tx, _ []byte) error {
 		_, err := tx.Exec(ctx, `
 			UPDATE campaigns SET sms_body = $2, email_subject = $3, email_body = $4, version = version + 1
 			WHERE id = $1`, campaignID, texts.SMSBody, texts.EmailSubject, texts.EmailBody)
@@ -101,7 +102,7 @@ func (s *CampaignStore) SaveContent(ctx context.Context, campaignID string, vers
 
 // ChangeChannels replaces the open channels of a draft. See changeDraft for version and result.
 func (s *CampaignStore) ChangeChannels(ctx context.Context, campaignID string, version int, channels []delivery.Channel) (campaign.Campaign, error) {
-	changed, err := changeDraft(ctx, s.pool, campaignID, version, func(tx pgx.Tx, _ []byte) error {
+	changed, err := s.changeDraft(ctx, campaignID, version, func(tx pgx.Tx, _ []byte) error {
 		_, err := tx.Exec(ctx, "UPDATE campaigns SET channels = $2, version = version + 1 WHERE id = $1", campaignID, channels)
 		return err
 	})

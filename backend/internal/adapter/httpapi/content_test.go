@@ -114,7 +114,9 @@ func TestContentFromGenerationToPreview(t *testing.T) {
 		t.Errorf("events = %v", names)
 	}
 	generated := decode[campaignResponse](t, last.data)
-	expectedWarnings := []content.Warning{{Code: content.WarningNumberNotInBrief, Field: content.FieldSMSBody, Values: []string{"50"}}}
+	expectedWarnings := []campaign.Warning{{Warning: content.Warning{
+		Code: content.WarningNumberNotInBrief, Field: content.FieldSMSBody, Values: []string{"50"},
+	}}}
 	if generated.Version != 3 || generated.Content.SMSBody != "Selam {{first_name}}, %50" || len(generated.ApprovalBlockers) != 0 ||
 		!reflect.DeepEqual(generated.Warnings, expectedWarnings) {
 		t.Errorf("generated campaign = %+v", generated)

@@ -1,8 +1,8 @@
 # API Sözleşmesi
 
-**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: `system`, `cities`, kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment`, `audience`, `content`, `channels` ve `previews` endpoint'leri. Diğerleri tasarımdır.
+**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: `system`, `cities`, kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment`, `audience`, `content`, `channels`, `previews` ve `approval` endpoint'leri. Diğerleri tasarımdır.
 
-**Kampanyada henüz dönmeyen alanlar:** `approvedAt`, `scheduledAt` ve `audience.removedAtApproval`. `recentSimilarCampaign` uyarısı da henüz yok. Her biri kendi işiyle eklenir.
+**Henüz olmayanlar:** Tarih seçerek onaylama yoktur. `approval` isteğinde `scheduledAt` yalnızca `null` olabilir veya yazılmaz, dolu gelirse 400 `requestInvalid` döner. Kampanyadaki `scheduledAt` alanı ve `scheduled` durumu da zamanlama işiyle eklenir.
 
 ## 1. Genel kurallar
 
@@ -94,7 +94,7 @@
 - **`status`:** `draft`, `scheduled`, `sending`, `completed`, `cancelled`. `draft` ve `cancelled` dışındakiler hesaplanır.
 - **`segment`, `audience`, `content`, `limitReport`** henüz yoksa `null` olur.
 - **`needsClarification`** gelirse `clarificationQuestion` dolu, `conditions` ve `description` boş, `audience` `null` olur. Pazarlamacı brief'i değiştirip yeniden üretir.
-- **`audience`** önizlemede kaydedilen kitledir. Onayda yalnızca küçülebilir; sayılar güncellenir ve çıkan kişi sayısı `removedAtApproval` alanına yazılır.
+- **`audience`** önizlemede kaydedilen kitledir. Onayda yalnızca küçülebilir. `sms` ve `email`, oluşan gönderim sayısına güncellenir; kapalı kanal 0 olur. `matched` ve `calculatedAt` önizlemedeki değerde kalır. `removedAtApproval`, önizlemeden sonra açık kanallardaki mesajlarından en az birini kaybeden kişi sayısıdır; yalnızca SMS izni biten kişi de sayılır. Taslakta `null` olur.
 - **`limitReport`** kapalı kanalı içermez, kitle veya içerik yokken `null` olur. `excess`, en uzun metinden kısaltılması gereken karakterdir; aşım yoksa 0.
 - **`approvalBlockers`** boşsa onay düğmesi açılır. Değerler: `segmentMissing`, `clarificationNeeded`, `audienceEmpty`, `contentMissing`, `limitExceeded`.
 
@@ -125,7 +125,7 @@ Arayüz onay kararını kendisi hesaplamaz, `approvalBlockers` alanını kullan�
 ]
 ```
 
-Kişinin izni olmayan veya kapalı olan kanal `null` olur. Önce her açık kanaldan ulaşılan kişiler gelir. İçerik veya kitle yoksa liste boştur.
+Kişinin izni olmayan veya kapalı olan kanal `null` olur. Önce her açık kanaldan ulaşılan kişiler gelir. İçerik veya kitle yoksa liste boştur. Onaydan sonra metinler kuyruktaki mesajlardan okunur; kişinin bilgisi sonradan değişse de metin ve `limitReport` değişmez.
 
 ## 4. Koşul düzeltme
 
@@ -142,7 +142,7 @@ Kişinin izni olmayan veya kapalı olan kanal `null` olur. Önce her açık kana
 | İlk geçerli onay | 200, kampanya |
 | Aynı `version` ile tekrar | 200, mevcut kampanya; yeni gönderim oluşmaz, ilk `scheduledAt` korunur |
 | Eski `version` | 409 `versionConflict` |
-| Engel var | 422 `approvalBlocked`, `details` içinde engeller ve limit raporu |
+| Engel var | 422 `approvalBlocked`, `details`: `{ approvalBlockers, limitReport }`. Hiçbir şey kaydedilmez, taslak ve önizlenen kitle aynen kalır |
 | `scheduledAt` geçmişte veya 30 günden ileride | 422 `scheduleInvalid` |
 | İptal edilmiş kampanyayı onaylama | 409 `campaignNotEditable` |
 | İptal, gönderim zamanı geçtikten sonra | 409 `cancellationTooLate` |

@@ -21,6 +21,8 @@ type Config struct {
 	LogLevel         slog.Level
 	ReadinessTimeout time.Duration
 	ShutdownTimeout  time.Duration
+	// SimilarCampaignPeriod is how long an approved campaign causes a warning on a draft with the same rule and texts.
+	SimilarCampaignPeriod time.Duration
 	// LLMMaxAttempts counts the first request too.
 	LLMMaxAttempts int
 	// LLMSegmentTimeout and LLMContentTimeout cover all attempts for one answer.
@@ -57,15 +59,16 @@ type SetupConfig struct {
 func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 	reader := envReader{lookupEnv: lookupEnv}
 	config := Config{
-		HTTPAddress:       reader.readString("HTTP_ADDRESS"),
-		DatabaseURL:       reader.readString("DATABASE_URL"),
-		LogLevel:          reader.readLogLevel("LOG_LEVEL"),
-		ReadinessTimeout:  reader.readPositiveDuration("READINESS_TIMEOUT"),
-		ShutdownTimeout:   reader.readPositiveDuration("SHUTDOWN_TIMEOUT"),
-		LLMMaxAttempts:    reader.readPositiveInteger("LLM_MAX_ATTEMPTS"),
-		LLMSegmentTimeout: reader.readPositiveDuration("LLM_SEGMENT_TIMEOUT"),
-		LLMContentTimeout: reader.readPositiveDuration("LLM_CONTENT_TIMEOUT"),
-		LLMAnswerLifetime: reader.readPositiveDuration("LLM_ANSWER_LIFETIME"),
+		HTTPAddress:           reader.readString("HTTP_ADDRESS"),
+		DatabaseURL:           reader.readString("DATABASE_URL"),
+		LogLevel:              reader.readLogLevel("LOG_LEVEL"),
+		ReadinessTimeout:      reader.readPositiveDuration("READINESS_TIMEOUT"),
+		ShutdownTimeout:       reader.readPositiveDuration("SHUTDOWN_TIMEOUT"),
+		SimilarCampaignPeriod: reader.readPositiveDuration("SIMILAR_CAMPAIGN_PERIOD"),
+		LLMMaxAttempts:        reader.readPositiveInteger("LLM_MAX_ATTEMPTS"),
+		LLMSegmentTimeout:     reader.readPositiveDuration("LLM_SEGMENT_TIMEOUT"),
+		LLMContentTimeout:     reader.readPositiveDuration("LLM_CONTENT_TIMEOUT"),
+		LLMAnswerLifetime:     reader.readPositiveDuration("LLM_ANSWER_LIFETIME"),
 		Claude: ClaudeConfig{
 			APIKey:        reader.readOptionalString("ANTHROPIC_API_KEY"),
 			BaseURL:       reader.readString("ANTHROPIC_BASE_URL"),

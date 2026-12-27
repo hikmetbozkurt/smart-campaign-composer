@@ -25,6 +25,9 @@ type CampaignStore interface {
 	ChangeBrief(ctx context.Context, campaignID string, version int, brief string) (campaign.Campaign, error)
 	SaveContent(ctx context.Context, campaignID string, version int, texts content.Texts) (campaign.Campaign, error)
 	ChangeChannels(ctx context.Context, campaignID string, version int, channels []delivery.Channel) (campaign.Campaign, error)
+	// Approve queues every message in the same step. Repeating it returns the approved campaign.
+	// It reads the clock after it has waited for other changes, so that it sees everything until then.
+	Approve(ctx context.Context, campaignID string, version int, readClock func() time.Time) (campaign.Campaign, error)
 }
 
 // AudienceStore keeps the segment of a campaign together with the people it selects.
@@ -35,7 +38,7 @@ type AudienceStore interface {
 	RefreshAudience(ctx context.Context, campaignID string, version int, now time.Time) (campaign.Campaign, error)
 }
 
-// Service holds the steps of the marketer before approval. Every change takes the version the
+// Service holds the steps of the marketer up to the approval. Every change takes the version the
 // marketer has seen, and returns the campaign as it is stored afterwards.
 type Service struct {
 	campaigns        CampaignStore
@@ -164,6 +167,12 @@ func (s *Service) ChangeChannels(ctx context.Context, campaignID string, version
 	return s.campaigns.ChangeChannels(ctx, campaignID, version, channels)
 }
 
+// ApproveCampaign freezes the recipients and their texts and puts the messages into the queue.
+// People who no longer match the rule or withdrew their consent are left out; nobody is added.
+func (s *Service) ApproveCampaign(ctx context.Context, campaignID string, version int) (campaign.Campaign, error) {
+	return s.campaigns.Approve(ctx, campaignID, version, s.readClock)
+}
+
 // Preview is what one person would receive. Channels has only the open channels that reach this person.
 type Preview struct {
 	Recipient content.Recipient
@@ -179,8 +188,7 @@ func (s *Service) ListPreviews(ctx context.Context, campaignID string) ([]Previe
 	}
 	var previews []Preview
 	for _, recipient := range found.Recipients {
-		isClosed := func(channel delivery.Channel) bool { return !slices.Contains(found.Channels, channel) }
-		if channels := slices.DeleteFunc(slices.Clone(recipient.Channels), isClosed); len(channels) > 0 {
+		if channels := found.FindOpenChannels(recipient); len(channels) > 0 {
 			previews = append(previews, Preview{Recipient: recipient, Channels: channels})
 		}
 	}

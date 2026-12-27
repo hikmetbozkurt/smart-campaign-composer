@@ -37,7 +37,7 @@ func createCampaign(t *testing.T, pool *pgxpool.Pool, dataset seed.Dataset) *Aud
 	if _, err := pool.Exec(t.Context(), "INSERT INTO campaigns (id, brief) VALUES ($1, 'brief')", campaignID); err != nil {
 		t.Fatalf("insert campaign: %v", err)
 	}
-	return NewAudienceStore(pool)
+	return NewAudienceStore(pool, day)
 }
 
 func parseRule(t *testing.T, ruleJSON string) segment.Rule {

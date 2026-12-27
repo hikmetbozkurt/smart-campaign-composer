@@ -84,7 +84,7 @@ func newCampaignAPI(t *testing.T) *campaignAPI {
 	writer := &scriptedWriter{answers: []string{shortContent}}
 	answers := postgres.NewAnswerStore(pool, time.Hour)
 	limits := composer.GenerationLimits{MaxAttempts: 3, Timeout: time.Minute}
-	service := composer.NewService(postgres.NewCampaignStore(pool), postgres.NewAudienceStore(pool),
+	service := composer.NewService(postgres.NewCampaignStore(pool, time.Hour), postgres.NewAudienceStore(pool, time.Hour),
 		composer.NewSegmentGenerator(model, answers, limits, logger), composer.NewContentGenerator(writer, answers, limits, logger),
 		func() time.Time { return now })
 	mux := http.NewServeMux()

@@ -14,11 +14,18 @@ import (
 
 const maxBriefCharacters = 1000
 
-// Status is the stored state of a campaign. Values match the database.
+// Status is the state of a campaign. Values match the API.
 type Status string
 
-// StatusDraft is the only state in which a campaign can change.
-const StatusDraft Status = "draft"
+const (
+	// StatusDraft is the only state in which a campaign can change.
+	StatusDraft Status = "draft"
+	// StatusSending means approved, with messages that wait or are on their way.
+	StatusSending Status = "sending"
+	// StatusCompleted means approved, with a result for every message.
+	StatusCompleted Status = "completed"
+	StatusCancelled Status = "cancelled"
+)
 
 var (
 	ErrBriefInvalid    = errors.New("campaign brief is empty or too long")
@@ -38,10 +45,21 @@ type Campaign struct {
 	Segment  *segment.Rule
 	Audience *Audience
 	Content  *content.Content
-	// Recipients are the people of the audience. It is empty while there is no audience.
+	// Recipients are the people of the audience, after the approval the people who get a message.
+	// It is empty while there is no audience.
 	Recipients []content.Recipient
 	Channels   []delivery.Channel
 	CreatedAt  time.Time
+	// ApprovedAt is nil for a draft.
+	ApprovedAt *time.Time
+	// RecentSimilar is set only for a draft that repeats a campaign approved a short time ago.
+	RecentSimilar *SimilarCampaign
+}
+
+// SimilarCampaign is an approved campaign with the same rule and texts.
+type SimilarCampaign struct {
+	ID         string
+	ApprovedAt time.Time
 }
 
 // CheckEditable tells whether someone who has seen version may change the campaign now.
@@ -89,4 +107,6 @@ type Audience struct {
 	SMS          int
 	Email        int
 	CalculatedAt time.Time
+	// RemovedAtApproval counts the people who lost at least one message between preview and approval, nil for a draft.
+	RemovedAtApproval *int
 }

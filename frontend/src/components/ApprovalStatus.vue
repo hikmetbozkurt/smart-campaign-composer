@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { ApprovalBlocker, ContentWarning } from '../services/campaignTypes'
+import type { ApprovalBlocker, CampaignWarning } from '../services/campaignTypes'
 import { texts } from '../texts/tr'
 
 const props = defineProps<{
   blockers: ApprovalBlocker[]
-  warnings: ContentWarning[]
+  warnings: CampaignWarning[]
   isBusy: boolean
   hasUnsavedBrief: boolean
   hasUnsavedChanges: boolean
@@ -20,7 +20,15 @@ const reasons = computed(() => {
   return found
 })
 
-function describeWarning({ code, field, values }: ContentWarning) {
+function describeWarning(warning: CampaignWarning) {
+  if (warning.code === 'recentSimilarCampaign') {
+    const approvedAt = new Date(warning.approvedAt).toLocaleString(texts.locale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    })
+    return texts.approval.similarCampaign(approvedAt)
+  }
+  const { code, field, values } = warning
   return texts.approval.warnings[code](texts.content.fields[field], values.join(', '))
 }
 </script>
@@ -38,7 +46,7 @@ function describeWarning({ code, field, values }: ContentWarning) {
     <div v-if="warnings.length" class="notice">
       <h3>{{ texts.approval.warningsTitle }}</h3>
       <ul>
-        <li v-for="warning in warnings" :key="warning.code + warning.field">
+        <li v-for="warning in warnings" :key="describeWarning(warning)">
           {{ describeWarning(warning) }}
         </li>
       </ul>

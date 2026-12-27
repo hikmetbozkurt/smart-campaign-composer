@@ -18,10 +18,16 @@ type Recipient struct {
 	City      string
 	// Channels are the ones the person gave consent for.
 	Channels []delivery.Channel
+	// QueuedTexts are the texts that were frozen at the approval, nil for a draft.
+	// The data of the person can change later, the message cannot.
+	QueuedTexts *Texts
 }
 
-// Personalize replaces the variables with the data of one person.
+// Personalize replaces the variables with the data of one person, or returns the texts already queued for them.
 func (c Content) Personalize(recipient Recipient) Texts {
+	if recipient.QueuedTexts != nil {
+		return *recipient.QueuedTexts
+	}
 	replacer := newVariableReplacer(recipient.FirstName, recipient.LastName, recipient.City)
 	return Texts{
 		SMSBody:      replacer.Replace(c.texts.SMSBody),

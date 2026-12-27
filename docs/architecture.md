@@ -150,7 +150,7 @@ Bunlar kesin hata değil, insanın bakması gereken işaretlerdir. Onay düğmes
 | Brief'te olmayan sayı | Metinde, brief'te geçmeyen bir sayı varsa (örneğin %30 yerine %50) |
 | Brief'te olmayan link | Metinde, brief'te geçmeyen bir link varsa |
 
-- **Benzer kampanya** için onayda kuralın ve açık kanallardaki metnin parmak izi saklanır. Biraz değişmiş metin farklı sayılır. Neden engel değil: aynı kampanyayı bilerek yeniden göndermek geçerli bir istektir.
+- **Benzer kampanya** için onayda kuralın ve açık kanallardaki metnin parmak izi saklanır. Biraz değişmiş metin farklı sayılır; koşulların ve şehirlerin sırası fark etmez. Neden engel değil: aynı kampanyayı bilerek yeniden göndermek geçerli bir istektir.
 - **Sayı kontrolü** yaklaşıktır. Brief'te "yüzde otuz" yazıp metinde "%30" geçerse boşuna uyarır; brief'teki "30 gün" yüzünden yanlış bir "%30"u kaçırabilir. Bu yüzden engellemez.
 
 ### 4.5 Stream ve yapılandırılmış çıktı birlikte
@@ -233,9 +233,9 @@ stateDiagram-v2
 
 `api` kampanya satırını kilitler, sürümü kontrol eder, kitleyi belirler, metinleri kişiselleştirir ve bütün gönderim satırlarını aynı transaction'da yazar.
 
-**Kitle onayda yalnızca daralabilir.** Segment hesaplanınca seçilen kişiler kanal başına `campaign_audience` tablosuna yazılır; pazarlamacının gördüğü sayı budur. Onayda bu listeden yalnızca hâlâ kurala uyan ve izni olanlar kalır. Önizlemeden sonra kurala uyan veya izin veren kişi eklenmez.
+**Kitle onayda yalnızca daralabilir.** Segment hesaplanınca seçilen kişiler kanal başına `campaign_audience` tablosuna yazılır; pazarlamacının gördüğü sayı budur. Onayda bu listeden yalnızca hâlâ kurala uyan ve izni olanlar kalır. Önizlemeden sonra kurala uyan veya izin veren kişi eklenmez. Kontrol saati kilit alındıktan sonra okunur; onay sırada beklerken satın alan kişi de çıkar.
 
-- Çıkan kişi sayısı onay sonucunda gösterilir.
+- Çıkan kişi sayısı onay sonucunda gösterilir. Açık kanallardaki mesajlarından en az birini kaybeden kişi sayılır.
 - Taslak uzun süre beklediyse pazarlamacı "kitleyi yenile" ile listeyi güncel veriyle yeniden hesaplar. Claude çağrılmaz, `version` artar ve yeni sayı görülmeden onay verilemez.
 - Onaydan sonra liste silinir; kalıcı kayıt `deliveries` tablosudur.
 

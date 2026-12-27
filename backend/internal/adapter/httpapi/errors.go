@@ -22,6 +22,11 @@ type errorDetail struct {
 	Details any    `json:"details"`
 }
 
+type approvalBlockedDetails struct {
+	ApprovalBlockers []campaign.ApprovalBlocker `json:"approvalBlockers"`
+	LimitReport      *content.LimitReport       `json:"limitReport"`
+}
+
 type apiError struct {
 	cause      error
 	httpStatus int
@@ -55,6 +60,13 @@ func writeError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err
 
 // describeError hides the internal details of err from the marketer and logs an unexpected one.
 func describeError(r *http.Request, logger *slog.Logger, err error) (int, errorResponse) {
+	var blocked *campaign.ApprovalBlockedError
+	if errors.As(err, &blocked) {
+		return http.StatusUnprocessableEntity, errorResponse{errorDetail{
+			Code: "approvalBlocked", Message: messageApprovalBlocked,
+			Details: approvalBlockedDetails{ApprovalBlockers: blocked.Blockers, LimitReport: blocked.LimitReport},
+		}}
+	}
 	response := internalError
 	for _, known := range apiErrors {
 		if errors.Is(err, known.cause) {

@@ -35,14 +35,15 @@ func startServer(t *testing.T, databaseURL string, claudeSettings config.ClaudeC
 		t.Fatalf("listen: %v", err)
 	}
 	settings := config.Config{
-		DatabaseURL:       databaseURL,
-		ReadinessTimeout:  testTimeout,
-		ShutdownTimeout:   testTimeout,
-		LLMMaxAttempts:    1,
-		LLMSegmentTimeout: testTimeout,
-		LLMContentTimeout: testTimeout,
-		LLMAnswerLifetime: time.Hour,
-		Claude:            claudeSettings,
+		DatabaseURL:           databaseURL,
+		ReadinessTimeout:      testTimeout,
+		ShutdownTimeout:       testTimeout,
+		SimilarCampaignPeriod: time.Hour,
+		LLMMaxAttempts:        1,
+		LLMSegmentTimeout:     testTimeout,
+		LLMContentTimeout:     testTimeout,
+		LLMAnswerLifetime:     time.Hour,
+		Claude:                claudeSettings,
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)

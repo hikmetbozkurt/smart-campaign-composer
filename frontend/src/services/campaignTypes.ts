@@ -58,6 +58,14 @@ export interface ContentWarning {
   values: string[]
 }
 
+export interface SimilarCampaignWarning {
+  code: 'recentSimilarCampaign'
+  campaignId: string
+  approvedAt: string
+}
+
+export type CampaignWarning = ContentWarning | SimilarCampaignWarning
+
 export interface Campaign {
   id: string
   version: number
@@ -69,7 +77,7 @@ export interface Campaign {
   channels: Channel[]
   limitReport: LimitReport | null
   approvalBlockers: ApprovalBlocker[]
-  warnings: ContentWarning[]
+  warnings: CampaignWarning[]
   createdAt: string
 }
 

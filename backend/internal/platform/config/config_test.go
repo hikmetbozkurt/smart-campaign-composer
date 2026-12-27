@@ -14,6 +14,7 @@ func validEnvironment() map[string]string {
 		"LOG_LEVEL":               "warn",
 		"READINESS_TIMEOUT":       "2s",
 		"SHUTDOWN_TIMEOUT":        "10s",
+		"SIMILAR_CAMPAIGN_PERIOD": "24h",
 		"LLM_MAX_ATTEMPTS":        "3",
 		"LLM_SEGMENT_TIMEOUT":     "60s",
 		"LLM_CONTENT_TIMEOUT":     "120s",
@@ -43,15 +44,16 @@ func TestLoadReadsEverySetting(t *testing.T) {
 		t.Fatalf("Load returned an error: %v", err)
 	}
 	expected := Config{
-		HTTPAddress:       ":8080",
-		DatabaseURL:       "postgres://localhost/example",
-		LogLevel:          slog.LevelWarn,
-		ReadinessTimeout:  2 * time.Second,
-		ShutdownTimeout:   10 * time.Second,
-		LLMMaxAttempts:    3,
-		LLMSegmentTimeout: time.Minute,
-		LLMContentTimeout: 2 * time.Minute,
-		LLMAnswerLifetime: 7 * 24 * time.Hour,
+		HTTPAddress:           ":8080",
+		DatabaseURL:           "postgres://localhost/example",
+		LogLevel:              slog.LevelWarn,
+		ReadinessTimeout:      2 * time.Second,
+		ShutdownTimeout:       10 * time.Second,
+		SimilarCampaignPeriod: 24 * time.Hour,
+		LLMMaxAttempts:        3,
+		LLMSegmentTimeout:     time.Minute,
+		LLMContentTimeout:     2 * time.Minute,
+		LLMAnswerLifetime:     7 * 24 * time.Hour,
 		Claude: ClaudeConfig{
 			APIKey: "example-key", BaseURL: "http://localhost", Model: "example-model",
 			MaxTokens: 16000, MaxRetries: 2, SegmentEffort: "medium", ContentEffort: "low",

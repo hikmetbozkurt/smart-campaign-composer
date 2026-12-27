@@ -39,6 +39,7 @@ func (h *CampaignHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/campaigns/{id}/content", h.changeContent)
 	mux.HandleFunc("PUT /api/campaigns/{id}/channels", h.changeChannels)
 	mux.HandleFunc("GET /api/campaigns/{id}/previews", h.listPreviews)
+	mux.HandleFunc("POST /api/campaigns/{id}/approval", h.approveCampaign)
 }
 
 type createRequest struct {
@@ -69,6 +70,12 @@ type channelsRequest struct {
 	Channels []delivery.Channel `json:"channels"`
 }
 
+type approvalRequest struct {
+	versionRequest
+	// ScheduledAt must be null until scheduled sending exists: a date must not be ignored silently.
+	ScheduledAt *time.Time `json:"scheduledAt"`
+}
+
 func (v versionRequest) isVersionGiven() bool { return v.Version > 0 }
 
 type campaignSummary struct {
@@ -88,9 +95,10 @@ type campaignResponse struct {
 	Content          *content.Texts             `json:"content"`
 	LimitReport      *content.LimitReport       `json:"limitReport"`
 	ApprovalBlockers []campaign.ApprovalBlocker `json:"approvalBlockers"`
-	Warnings         []content.Warning          `json:"warnings"`
+	Warnings         []campaign.Warning         `json:"warnings"`
 	Channels         []delivery.Channel         `json:"channels"`
 	CreatedAt        time.Time                  `json:"createdAt"`
+	ApprovedAt       *time.Time                 `json:"approvedAt"`
 }
 
 type segmentResponse struct {
@@ -106,6 +114,8 @@ type audienceResponse struct {
 	SMS          int       `json:"sms"`
 	Email        int       `json:"email"`
 	CalculatedAt time.Time `json:"calculatedAt"`
+	// RemovedAtApproval is null for a draft.
+	RemovedAtApproval *int `json:"removedAtApproval"`
 }
 
 // previewResponse has no text for a channel that is closed or that the person gave no consent for.
@@ -258,6 +268,20 @@ func (h *CampaignHandler) changeChannels(w http.ResponseWriter, r *http.Request)
 	h.writeCampaign(w, r, http.StatusOK, changed, err)
 }
 
+func (h *CampaignHandler) approveCampaign(w http.ResponseWriter, r *http.Request) {
+	var request approvalRequest
+	campaignID, err := readChange(w, r, &request)
+	if err == nil && request.ScheduledAt != nil {
+		err = errRequestInvalid
+	}
+	if err != nil {
+		writeError(w, r, h.logger, err)
+		return
+	}
+	approved, err := h.service.ApproveCampaign(r.Context(), campaignID, request.Version)
+	h.writeCampaign(w, r, http.StatusOK, approved, err)
+}
+
 func (h *CampaignHandler) listPreviews(w http.ResponseWriter, r *http.Request) {
 	campaignID, err := readCampaignID(r)
 	if err != nil {
@@ -314,6 +338,9 @@ func newCampaignResponse(stored campaign.Campaign) campaignResponse {
 		LimitReport: stored.CheckLimits(), ApprovalBlockers: stored.FindApprovalBlockers(), Warnings: stored.FindWarnings(),
 		Channels: stored.Channels, CreatedAt: stored.CreatedAt.UTC(),
 	}
+	if stored.ApprovedAt != nil {
+		response.ApprovedAt = new(stored.ApprovedAt.UTC())
+	}
 	if rule := stored.Segment; rule != nil {
 		response.Segment = &segmentResponse{
 			Outcome:    rule.Outcome(),
@@ -329,6 +356,7 @@ func newCampaignResponse(stored campaign.Campaign) campaignResponse {
 	if audience := stored.Audience; audience != nil {
 		response.Audience = &audienceResponse{
 			Matched: audience.Matched, SMS: audience.SMS, Email: audience.Email, CalculatedAt: audience.CalculatedAt.UTC(),
+			RemovedAtApproval: audience.RemovedAtApproval,
 		}
 	}
 	if stored.Content != nil {

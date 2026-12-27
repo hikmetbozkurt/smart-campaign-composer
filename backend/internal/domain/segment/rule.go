@@ -200,6 +200,24 @@ func (r Rule) MarshalJSON() ([]byte, error) {
 	return json.Marshal(r.content)
 }
 
+// BuildComparisonKey is equal for two rules that select the same people by the same conditions.
+// The order of conditions and cities, the ids and the unsupported requests do not matter.
+func (r Rule) BuildComparisonKey() (string, error) {
+	conditions := r.Conditions()
+	keys := make([]string, len(conditions))
+	for i, condition := range conditions {
+		condition.ID = ""
+		slices.Sort(condition.Values)
+		conditionJSON, err := json.Marshal(condition)
+		if err != nil {
+			return "", fmt.Errorf("build comparison key: %w", err)
+		}
+		keys[i] = string(conditionJSON)
+	}
+	slices.Sort(keys)
+	return string(r.content.Outcome) + strings.Join(keys, ""), nil
+}
+
 // Describe explains the rule to the marketer. It comes from the rule itself, not from the LLM,
 // so it always matches what the query selects. It is empty for a rule that needs clarification.
 func (r Rule) Describe() string {

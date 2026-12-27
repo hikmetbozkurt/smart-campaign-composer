@@ -28,7 +28,10 @@ it('shows warnings without blocking', () => {
   const status = mount(ApprovalStatus, {
     props: {
       blockers: [],
-      warnings: [{ code: 'numberNotInBrief', field: 'smsBody', values: ['50'] }],
+      warnings: [
+        { code: 'numberNotInBrief', field: 'smsBody', values: ['50'] },
+        { code: 'recentSimilarCampaign', campaignId: 'c', approvedAt: '2026-12-25T14:00:00Z' },
+      ],
       isBusy: false,
       hasUnsavedBrief: false,
       hasUnsavedChanges: false,
@@ -36,4 +39,5 @@ it('shows warnings without blocking', () => {
   })
   expect(status.text()).toContain(texts.approval.ready)
   expect(status.get('.notice').text()).toContain('(50)')
+  expect(status.get('.notice').text()).toContain('zaten onaylandı (25 Ara 2026')
 })

@@ -150,6 +150,8 @@ export const texts = {
       limitExceeded: 'Bazı alıcılarda karakter limiti aşılıyor. Metni kısalt.',
     },
     warningsTitle: 'Onaydan önce bak',
+    similarCampaign: (approvedAt: string) =>
+      `Aynı kitle kuralı ve metinle bir kampanya zaten onaylandı (${approvedAt}).`,
     warnings: {
       numberNotInBrief: (field: string, values: string) =>
         `${field}: brief’te geçmeyen sayı var (${values}).`,

@@ -64,7 +64,8 @@ func serve(ctx context.Context, settings config.Config, logger *slog.Logger, lis
 	answers := postgres.NewAnswerStore(pool, settings.LLMAnswerLifetime)
 	segmentLimits := composer.GenerationLimits{MaxAttempts: settings.LLMMaxAttempts, Timeout: settings.LLMSegmentTimeout}
 	contentLimits := composer.GenerationLimits{MaxAttempts: settings.LLMMaxAttempts, Timeout: settings.LLMContentTimeout}
-	service := composer.NewService(postgres.NewCampaignStore(pool), postgres.NewAudienceStore(pool),
+	service := composer.NewService(postgres.NewCampaignStore(pool, settings.SimilarCampaignPeriod),
+		postgres.NewAudienceStore(pool, settings.SimilarCampaignPeriod),
 		composer.NewSegmentGenerator(model, answers, segmentLimits, logger),
 		composer.NewContentGenerator(model, answers, contentLimits, logger), time.Now)
 	httpapi.NewCampaignHandler(service, logger).RegisterRoutes(mux)

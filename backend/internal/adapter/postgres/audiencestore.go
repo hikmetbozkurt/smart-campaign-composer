@@ -14,18 +14,18 @@ import (
 
 // AudienceStore selects the people of a segment and keeps them with the campaign.
 type AudienceStore struct {
-	pool *pgxpool.Pool
+	campaignRecords
 }
 
-// NewAudienceStore creates an AudienceStore.
-func NewAudienceStore(pool *pgxpool.Pool) *AudienceStore {
-	return &AudienceStore{pool: pool}
+// NewAudienceStore creates an AudienceStore. See campaignRecords for similarPeriod.
+func NewAudienceStore(pool *pgxpool.Pool, similarPeriod time.Duration) *AudienceStore {
+	return &AudienceStore{campaignRecords{pool: pool, similarPeriod: similarPeriod}}
 }
 
 // SaveSegment stores the rule of a draft together with the people it selects at now.
 // A rule that needs clarification is stored without an audience. See changeDraft for version and result.
 func (s *AudienceStore) SaveSegment(ctx context.Context, campaignID string, version int, rule segment.Rule, now time.Time) (campaign.Campaign, error) {
-	saved, err := changeDraft(ctx, s.pool, campaignID, version, func(tx pgx.Tx, _ []byte) error {
+	saved, err := s.changeDraft(ctx, campaignID, version, func(tx pgx.Tx, _ []byte) error {
 		if rule.Outcome() == segment.OutcomeNeedsClarification {
 			return saveClarification(ctx, tx, campaignID, rule)
 		}
@@ -39,7 +39,7 @@ func (s *AudienceStore) SaveSegment(ctx context.Context, campaignID string, vers
 
 // RefreshAudience selects the people again with the stored rule and the data at now.
 func (s *AudienceStore) RefreshAudience(ctx context.Context, campaignID string, version int, now time.Time) (campaign.Campaign, error) {
-	refreshed, err := changeDraft(ctx, s.pool, campaignID, version, func(tx pgx.Tx, ruleJSON []byte) error {
+	refreshed, err := s.changeDraft(ctx, campaignID, version, func(tx pgx.Tx, ruleJSON []byte) error {
 		if ruleJSON == nil {
 			return campaign.ErrSegmentMissing
 		}
