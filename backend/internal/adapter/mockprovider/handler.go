@@ -62,6 +62,8 @@ type Handler struct {
 	// keysInProgress is in memory: there is one mock provider process.
 	keysInProgress sync.Map
 	rejectedCount  atomic.Int64
+	// requests is nil without the test endpoints, so that the list does not grow for nothing.
+	requests *requestLog
 }
 
 // NewHandler creates a Handler.
@@ -76,6 +78,9 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 func (h *Handler) receiveMessage(w http.ResponseWriter, r *http.Request) {
 	idempotencyKey := r.Header.Get(idempotencyKeyHeader)
+	if h.requests != nil {
+		h.requests.add(idempotencyKey)
+	}
 	var message Message
 	isReadable := readJSON(w, r, &message)
 	if !isReadable || !message.isValid() || isBlank(idempotencyKey) || len(idempotencyKey) > maxKeyBytes {

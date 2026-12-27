@@ -277,3 +277,4 @@ Hata yanıtının gövdesi `{ code }` biçimindedir ve yalnızca okuyan kişi i�
 | --- | --- |
 | `POST /test/faults` `{ fault }` | Sıraya bir hata ekler, 204 döner. İşlenen her mesaj sıradan bir hata alır; sıra boşsa oranlar geçerlidir |
 | `GET /test/messages` | Kabul edilen mesajlar: `{ messages: [{ idempotencyKey, providerMessageId, channel, to, subject, body, acceptedAt }] }` |
+| `GET /test/requests` | Ulaşan bütün `POST /messages` istekleri, reddedilenler dahil: `{ idempotencyKeys: [...] }`. Tekrar gelen key tekrar yazılır; liste bellektedir |

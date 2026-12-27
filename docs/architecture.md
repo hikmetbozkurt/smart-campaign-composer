@@ -360,10 +360,10 @@ backend/
   prompts/
 frontend/
   src/            views, components, composables, services
+  e2e/            Playwright testleri; arayüzün metinlerini ve linter ayarını kullanır
 evals/            brief'ler ve beklenen sonuçlar
-e2e/              Playwright testleri
 ai-sessions/      AI oturumlarının ham kayıtları
-compose.yaml, compose.test.yaml, Makefile
+compose.yaml, compose.test.yaml, compose.e2e.yaml, compose.eval.yaml, Makefile
 ```
 
 Bağımlılık içeriye doğrudur: `adapter` → `application` → `domain`. Yeni kanal, yeni bir kanal tanımı ve gönderici adaptörüdür.
@@ -382,7 +382,9 @@ Bağımlılık içeriye doğrudur: `adapter` → `application` → `domain`. Yen
 | Birim | Segment doğrulama, limitler, `Retry-After`, durum geçişleri |
 | Entegrasyon (gerçek PostgreSQL) | Sepet senaryoları, limit kilidi, çift onay, birden fazla worker, hız sınırı, izin çekme, kaybolan yanıt, worker çökmesi, zamanlama ve iptal |
 | Frontend | Composable'lar, akış ve hata durumları |
-| Uçtan uca | Brief'ten tamamlanan gönderime, mock LLM ve mock provider ile |
+| Uçtan uca (gerçek tarayıcı) | Brief'ten tamamlanan gönderime tam akış, limit kilidi, belirsiz brief, onaydan sonra izin çekme; mock LLM ve mock provider ile |
+
+**Uçtan uca testler** `compose.yaml` içindeki servislerin aynısıyla, ayrı bir compose projesinde ve boş veritabanıyla çalışır. `compose.e2e.yaml` yalnızca şunları değiştirir: LLM key'i boştur, dış ağ ve portlar kapalıdır, mock provider'ın rastgele hataları kapalıdır. Hataları test seçer. Ekrandaki sayılar, mock provider'ın gerçekten kabul ettiği mesajlarla karşılaştırılır.
 
 ## 10. Kararlar
 

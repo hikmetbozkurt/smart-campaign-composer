@@ -123,13 +123,21 @@ docker compose exec worker wget -Y off -qO- http://127.0.0.1:8080/metrics
 make test
 ```
 
-Formatter, linter, tip kontrolü ve testler container içinde çalışır. `make` yoksa aynı iş:
+Formatter, linter, tip kontrolü ve testler container içinde çalışır. Son adım uçtan uca testlerdir: gerçek bir tarayıcı (Chromium) uygulamayı baştan sona kullanır. Key ve internet gerekmez, `.env` içinde key olsa da kullanılmaz. Çalışan uygulamaya ve verisine dokunmaz. İlk çalıştırma yaklaşık 1 GB'lık tarayıcı imajını indirir.
+
+Uçtan uca bir test kalırsa ekran görüntüsü ve adım kaydı (`trace.zip`) `frontend/test-results/` altındadır. Kaydı <https://trace.playwright.dev> sayfasına sürükleyerek aç; dosya tarayıcında kalır.
+
+`make` yoksa aynı iş aşağıdadır. `-p` değerini silme: `down -v` yalnızca test veritabanını silsin diye oradadır.
 
 ```bash
 docker compose -f compose.test.yaml build
 docker compose -f compose.test.yaml run --rm backend-test
 docker compose -f compose.test.yaml run --rm frontend-test
 docker compose -f compose.test.yaml down
+docker compose -p smart-campaign-composer-e2e -f compose.yaml -f compose.e2e.yaml down -v
+docker compose -p smart-campaign-composer-e2e -f compose.yaml -f compose.e2e.yaml build
+docker compose -p smart-campaign-composer-e2e -f compose.yaml -f compose.e2e.yaml run --rm e2e
+docker compose -p smart-campaign-composer-e2e -f compose.yaml -f compose.e2e.yaml down -v
 ```
 
 ## Eval

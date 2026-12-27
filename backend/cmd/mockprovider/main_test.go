@@ -48,6 +48,7 @@ func TestServeOpensTestToolsOnlyWhenAsked(t *testing.T) {
 		expectStatus(t, http.MethodGet, address+"/readyz", "", http.StatusOK)
 		expectStatus(t, http.MethodPost, address+"/messages", message, http.StatusAccepted)
 		expectStatus(t, http.MethodGet, address+"/test/messages", "", expectedToolStatus)
+		expectStatus(t, http.MethodGet, address+"/test/requests", "", expectedToolStatus)
 
 		stop()
 		select {

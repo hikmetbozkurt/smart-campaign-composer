@@ -261,6 +261,19 @@ func TestInvalidMessagesAreRefused(t *testing.T) {
 	provider.expectAccepted()
 }
 
+func TestRequestListShowsRefusedMessages(t *testing.T) {
+	provider := startProvider(t, 1)
+	provider.queueFault(FaultUnavailable)
+	provider.mustSend("refused", smsMessage, http.StatusServiceUnavailable)
+	provider.mustSend("tooMany", smsMessage, http.StatusTooManyRequests)
+	provider.expectAccepted()
+
+	result, body, err := provider.request(t.Context(), http.MethodGet, "/test/requests", "", "")
+	if err != nil || result.status != http.StatusOK || strings.TrimSpace(string(body)) != `{"idempotencyKeys":["refused","tooMany"]}` {
+		t.Errorf("list requests = %d %s, %v", result.status, body, err)
+	}
+}
+
 func TestUnavailableDoesNotAccept(t *testing.T) {
 	provider := startProvider(t, highLimit)
 	provider.queueFault(FaultUnavailable)

@@ -1,0 +1,54 @@
+# Adds the browser tests to compose.yaml. They run as a project of their own, so they never touch the
+# campaigns of the application and always start with fresh seed data. Use it only with
+# "-p smart-campaign-composer-e2e", as "make test" does: COMPOSE_PROJECT_NAME would replace the name below.
+name: smart-campaign-composer-e2e
+
+services:
+  api:
+    environment:
+      # Always the mock LLM, even when .env has a key.
+      ANTHROPIC_API_KEY: ""
+    # The application may be running on the same ports.
+    ports: !reset []
+
+  mockprovider:
+    environment:
+      # No random faults: the tests choose the faults themselves.
+      FAULT_DELAY_RATE: 0
+      FAULT_UNAVAILABLE_RATE: 0
+      FAULT_RATE_LIMITED_RATE: 0
+      FAULT_DROP_AFTER_ACCEPT_RATE: 0
+      TEST_TOOLS_ENABLED: "true"
+
+  web:
+    ports: !reset []
+    networks:
+      default:
+        # Chromium opens a host named "web" only with https.
+        aliases: [frontend]
+    healthcheck:
+      test: ["CMD", "wget", "-Y", "off", "-qO-", "http://127.0.0.1/"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  e2e:
+    build:
+      context: frontend
+      target: e2e
+    environment:
+      WEB_URL: http://frontend
+      MOCK_PROVIDER_URL: http://mockprovider:8080
+    volumes:
+      # Screenshots and traces of failed tests.
+      - ./frontend/test-results:/src/test-results
+    depends_on:
+      web:
+        condition: service_healthy
+      worker:
+        condition: service_healthy
+
+networks:
+  default:
+    # No internet: tests must not depend on anything outside these containers.
+    internal: true
