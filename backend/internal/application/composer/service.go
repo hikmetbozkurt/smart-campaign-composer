@@ -61,6 +61,11 @@ func (s *Service) CreateCampaign(ctx context.Context, briefText string) (campaig
 	return s.campaigns.Create(ctx, brief)
 }
 
+// ListCities returns the only cities that a condition can have.
+func (s *Service) ListCities(ctx context.Context) ([]string, error) {
+	return s.audiences.ListCities(ctx)
+}
+
 // ListCampaigns returns every campaign, the newest first.
 func (s *Service) ListCampaigns(ctx context.Context) ([]campaign.Summary, error) {
 	return s.campaigns.List(ctx)

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -248,6 +249,18 @@ func TestInvalidRequestsAreRejected(t *testing.T) {
 	}
 	if unchanged := api.expectCampaign(t, http.MethodGet, path, ""); unchanged.Version != 2 {
 		t.Errorf("version after rejected requests = %d, want 2", unchanged.Version)
+	}
+}
+
+func TestListCitiesReturnsTheCitiesOfTheCustomers(t *testing.T) {
+	api := newCampaignAPI(t)
+	recorder := api.request(http.MethodGet, "/api/cities", "")
+	var cities []string
+	if err := json.Unmarshal(recorder.Body.Bytes(), &cities); err != nil {
+		t.Fatalf("GET /api/cities: %v", err)
+	}
+	if recorder.Code != http.StatusOK || !slices.Equal(cities, []string{"Ankara", "İzmir"}) {
+		t.Errorf("GET /api/cities: status %d, body %s", recorder.Code, recorder.Body)
 	}
 }
 

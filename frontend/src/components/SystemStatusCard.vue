@@ -19,9 +19,16 @@ const { systemStatus, checkSystemStatus } = useSystemStatus()
 
 <style scoped>
 .statusCard {
-  padding: 1.5rem;
-  border: 1px solid var(--borderColor);
-  border-radius: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  padding-top: 1rem;
+  border-top: 1px solid var(--borderColor);
+}
+
+h2 {
+  font-size: 1rem;
 }
 
 .statusLine::before {

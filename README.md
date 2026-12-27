@@ -4,7 +4,7 @@ Pazarlamacının doğal dille yazdığı kampanya isteğini Claude ile hedef kit
 
 Gerçek kimseye mesaj gitmez. Alıcılar sahtedir, gönderim mock provider'a yapılır.
 
-**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay, gönderim ve arayüz henüz yok.
+**Durum:** Proje iskeleti, veritabanı, sahte kullanıcılar ve brief'ten hedef kitle ile SMS ve email metni çıkaran API ve arayüz hazır. API key varsa Claude, yoksa mock LLM çalışır. Claude bağlantısı sahte sunucuyla test edildi, gerçek key ile henüz denenmedi. Onay ve gönderim henüz yok.
 
 ## Kurulum
 
@@ -27,6 +27,12 @@ docker compose exec postgres psql -U composer -c "SELECT city, count(*) FROM use
 Seed tarihleri kurulum gününe göredir. Kurulum eskidikçe "son 30 gün" kitlesi küçülür; `docker compose down -v` sonrası yeniden açmak veriyi yeniler.
 
 Portlar doluysa `.env.example` dosyasını `.env` adıyla kopyala, `WEB_PORT` ve `API_PORT` değerlerini değiştir. Veriyi de silerek kapatmak için: `docker compose down -v`.
+
+## Arayüzü deneme
+
+<http://localhost:8080> adresinde bir örnek brief seç ve **Kitleyi ve metinleri üret** düğmesine bas. Önce kitle hesaplanır, sonra metinler ekrana akar. Aynı ekranda koşulun değerini değiştirebilir veya koşulu silebilir, metni düzenleyebilir, bir kanalı kapatabilir ve gerçek alıcı örnekleriyle önizleyebilirsin. **Onay durumu** bölümü onayı neyin engellediğini yazar.
+
+Açık kampanya sayfa adresinde (`?campaign=...`) durur; sayfa yenilenince taslak kaybolmaz, yalnızca kaydedilmemiş düzenlemeler gider. Kampanya listesi ekranı henüz yok, eski taslağa adresiyle dönülür.
 
 ## API'yi deneme
 

@@ -27,6 +27,7 @@ func NewCampaignHandler(service *composer.Service, logger *slog.Logger) *Campaig
 
 // RegisterRoutes adds the campaign endpoints to mux.
 func (h *CampaignHandler) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/cities", h.listCities)
 	mux.HandleFunc("POST /api/campaigns", h.createCampaign)
 	mux.HandleFunc("GET /api/campaigns", h.listCampaigns)
 	mux.HandleFunc("GET /api/campaigns/{id}", h.findCampaign)
@@ -124,6 +125,16 @@ type smsPreview struct {
 type emailPreview struct {
 	Subject string `json:"subject"`
 	Body    string `json:"body"`
+}
+
+func (h *CampaignHandler) listCities(w http.ResponseWriter, r *http.Request) {
+	cities, err := h.service.ListCities(r.Context())
+	if err != nil {
+		writeError(w, r, h.logger, err)
+		return
+	}
+	// append keeps an empty list as [] instead of null.
+	writeJSON(w, h.logger, http.StatusOK, append([]string{}, cities...))
 }
 
 func (h *CampaignHandler) createCampaign(w http.ResponseWriter, r *http.Request) {

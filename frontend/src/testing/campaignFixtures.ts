@@ -1,0 +1,79 @@
+import type { Campaign, Condition, ContentTexts, Preview } from '../services/campaignTypes'
+
+export const cityCondition: Condition = {
+  id: 'c1',
+  field: 'city',
+  operator: 'in',
+  values: ['İstanbul'],
+}
+
+export const cartCondition: Condition = {
+  id: 'c2',
+  event: 'cartAdded',
+  operator: 'latestWithoutSubsequentEvent',
+  subsequentEvent: 'purchase',
+  days: 30,
+}
+
+export const contentTexts: ContentTexts = {
+  smsBody: 'Merhaba {{first_name}}!',
+  emailSubject: 'Sepetin bekliyor',
+  emailBody: 'Merhaba {{first_name}},\n\nGörüşürüz!',
+}
+
+export const ayse: Preview = {
+  userId: 42,
+  firstName: 'Ayşe',
+  lastName: 'Kaya',
+  city: 'İstanbul',
+  sms: { body: 'Merhaba Ayşe!' },
+  email: { subject: 'Sepetin bekliyor', body: 'Merhaba Ayşe,\n\nGörüşürüz!' },
+}
+
+/** A campaign that has only its brief. */
+export function buildBriefCampaign(changes: Partial<Campaign> = {}): Campaign {
+  return {
+    id: '0b0f6c1e-5f0e-4d57-9f0a-3f1f7f0f2a11',
+    version: 1,
+    status: 'draft',
+    brief: 'Sepetini unutanlara yaz',
+    segment: null,
+    audience: null,
+    content: null,
+    channels: ['sms', 'email'],
+    limitReport: null,
+    approvalBlockers: ['segmentMissing', 'contentMissing'],
+    warnings: [],
+    createdAt: '2026-12-25T14:00:00Z',
+    ...changes,
+  }
+}
+
+export function buildSegmentCampaign(changes: Partial<Campaign> = {}): Campaign {
+  return buildBriefCampaign({
+    version: 2,
+    segment: {
+      outcome: 'segment',
+      conditions: [cityCondition, cartCondition],
+      description: 'Şehir: İstanbul.',
+      unsupportedRequests: [],
+      clarificationQuestion: null,
+    },
+    audience: { matched: 1140, sms: 850, email: 1020, calculatedAt: '2026-12-25T14:01:00Z' },
+    approvalBlockers: ['contentMissing'],
+    ...changes,
+  })
+}
+
+export function buildReadyCampaign(changes: Partial<Campaign> = {}): Campaign {
+  return buildSegmentCampaign({
+    version: 3,
+    content: contentTexts,
+    limitReport: {
+      sms: { limit: 160, checked: 850, exceeding: 0, longest: 30, excess: 0 },
+      emailSubject: { limit: 80, checked: 1020, exceeding: 0, longest: 16, excess: 0 },
+    },
+    approvalBlockers: [],
+    ...changes,
+  })
+}

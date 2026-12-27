@@ -1,6 +1,6 @@
 # API Sözleşmesi
 
-**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: `system`, kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment`, `audience`, `content`, `channels` ve `previews` endpoint'leri. Diğerleri tasarımdır.
+**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: `system`, `cities`, kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment`, `audience`, `content`, `channels` ve `previews` endpoint'leri. Diğerleri tasarımdır.
 
 **Kampanyada henüz dönmeyen alanlar:** `approvedAt`, `scheduledAt` ve `audience.removedAtApproval`. `recentSimilarCampaign` uyarısı da henüz yok. Her biri kendi işiyle eklenir.
 
@@ -18,6 +18,7 @@
 | Yöntem ve adres | Gövde | Yanıt |
 | --- | --- | --- |
 | `GET /api/system` | | `{ llmMode, llmModel }`; `llmMode`: `mock` veya `claude`; mock için `llmModel` `null` olur |
+| `GET /api/cities` | | `["Adana", ...]`; kullanıcıların bulunduğu şehirler. Şehir koşulu yalnızca bunları kabul eder |
 | `POST /api/campaigns` | `{ brief }` | 201, kampanya |
 | `GET /api/campaigns` | | `[{ id, status, brief, createdAt }]`, en yeni önce |
 | `GET /api/campaigns/{id}` | | Kampanya |
@@ -163,7 +164,7 @@ Kişinin izni olmayan veya kapalı olan kanal `null` olur. Önce her açık kana
 
 Kayıtlı cevap kullanıldığında da akış aynıdır: her alan için bir `delta`, ardından `completed`.
 
-Her akış tam olarak bir `completed` veya `failed` ile biter. Hiçbiri gelmeden kapanan akış hata sayılır. Akış ilk event ile başlar; ondan önceki hatalar normal HTTP hatasıdır. Bağlantı metin yazılırken koparsa LLM isteği iptal edilir ve hiçbir şey kaydedilmez. Tam kayıt anında koparsa metin kaydedilmiş olabilir; arayüz hata göstermeden önce kampanyayı yeniden okur.
+Her akış tam olarak bir `completed` veya `failed` ile biter. Hiçbiri gelmeden kapanan akış hata sayılır. Akış ilk event ile başlar; ondan önceki hatalar normal HTTP hatasıdır. Bağlantı metin yazılırken koparsa LLM isteği iptal edilir ve hiçbir şey kaydedilmez. Tam kayıt anında koparsa metin kaydedilmiş olabilir; arayüz hata göstermeden önce kampanyayı yeniden okur. Kayıtlı metin ekrana akanla aynıysa sonucu kabul eder. Kampanya başka türlü değişmişse `versionConflict` gibi davranır, başka sekmenin düzenlemesini ezmez.
 
 ### 6.2 Canlı durum
 
