@@ -1,13 +1,13 @@
 # API Sözleşmesi
 
-**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: `system`, `cities`, kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `segment`, `audience`, `content`, `channels`, `previews`, `approval`, `events`, `deliveries` ve `consents` endpoint'leri. `cancellation` tasarımdır.
+**Durum:** Go ve Vue tarafı bu dosyaya uyar; değişiklik Admin onayı ister. Hazır olanlar: `system`, `cities`, kampanya oluşturma, listeleme, görüntüleme, brief değiştirme, `name`, `segment`, `audience`, `content`, `channels`, `previews`, `approval`, `events`, `deliveries` ve `consents` endpoint'leri. `cancellation` tasarımdır.
 
 **Henüz olmayanlar:** Tarih seçerek onaylama yoktur. `approval` isteğinde `scheduledAt` yalnızca `null` olabilir veya yazılmaz, dolu gelirse 400 `requestInvalid` döner. Kampanyadaki `scheduledAt` alanı ve `scheduled` durumu da zamanlama işiyle eklenir.
 
 ## 1. Genel kurallar
 
 - Adresler `/api` ile başlar. Gövde JSON, alan adları camelCase, zamanlar UTC ve RFC 3339 biçimindedir.
-- **Sürüm:** Kampanyayı değiştiren her istek, gördüğü `version` değerini gönderir. Değer eskiyse 409 `versionConflict` döner. Brief, kural, kitle, içerik veya kanal değişince `version` artar; onay ve iptal artırmaz.
+- **Sürüm:** Kampanyayı değiştiren her istek, gördüğü `version` değerini gönderir. Değer eskiyse 409 `versionConflict` döner. Brief, ad, kural, kitle, içerik veya kanal değişince `version` artar; onay ve iptal artırmaz.
 - Değişiklik, yanıtta dönen kampanya ile aynı transaction'da kaydedilir. Yanıt hazırlanamazsa değişiklik de geri alınır.
 - Onaylanan veya iptal edilen kampanya değiştirilemez: 409 `campaignNotEditable`.
 - Bilinmeyen alan içeren istek 400 alır.
@@ -20,9 +20,10 @@
 | `GET /api/system` | | `{ llmMode, llmModel }`; `llmMode`: `mock` veya `claude`; mock için `llmModel` `null` olur |
 | `GET /api/cities` | | `["Adana", ...]`; kullanıcıların bulunduğu şehirler. Şehir koşulu yalnızca bunları kabul eder |
 | `POST /api/campaigns` | `{ brief }` | 201, kampanya |
-| `GET /api/campaigns` | | `[{ id, status, brief, createdAt }]`, en yeni önce |
+| `GET /api/campaigns` | | `[{ id, status, name, brief, createdAt }]`, en yeni önce |
 | `GET /api/campaigns/{id}` | | Kampanya |
-| `PUT /api/campaigns/{id}/brief` | `{ version, brief }` | Kampanya; kural ve içerik temizlenir |
+| `PUT /api/campaigns/{id}/brief` | `{ version, brief }` | Kampanya; ad, kural ve içerik temizlenir |
+| `PUT /api/campaigns/{id}/name` | `{ version, name }` | Kampanya; ad tek satır, en fazla 80 karakter |
 | `POST /api/campaigns/{id}/segment` | `{ version }` | Kural üretir, kampanya döner. Kural zaten varsa kayıtlı cevap kullanılmaz |
 | `PATCH /api/campaigns/{id}/segment` | `{ version, conditions }` | Değer değiştirir veya koşul siler (bölüm 4) |
 | `POST /api/campaigns/{id}/audience` | `{ version }` | Kitleyi güncel veriyle yeniden hesaplar, LLM çağırmaz |
@@ -47,19 +48,33 @@
   "id": "0b0f6c1e-5f0e-4d57-9f0a-3f1f7f0f2a11",
   "version": 4,
   "status": "draft",
-  "brief": "Son 30 günde sepetine ürün ekleyip ...",
+  "name": "Sepet hatırlatması",
+  "brief": "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki ...",
   "segment": {
     "outcome": "segment",
     "conditions": [
-      { "id": "c1", "field": "city", "operator": "in", "values": ["İstanbul"] },
+      {
+        "id": "c1",
+        "field": "city",
+        "operator": "in",
+        "values": ["İstanbul"],
+        "phrases": ["İstanbul"]
+      },
       {
         "id": "c2",
         "event": "cartAdded",
         "operator": "latestWithoutSubsequentEvent",
         "subsequentEvent": "purchase",
-        "days": 30
+        "days": 30,
+        "phrases": ["Son 30 günde sepetine ürün ekleyip", "alışveriş yapmayan"]
       }
     ],
+    "phrases": {
+      "everyone": [],
+      "offer": ["%30 indirim"],
+      "tone": ["Samimi ama kısa"],
+      "unsupported": []
+    },
     "description": "Şehir: İstanbul. Son 30 günde sepete ekledi, sonrasında satın almadı.",
     "unsupportedRequests": [],
     "clarificationQuestion": null
@@ -69,7 +84,10 @@
     "sms": 850,
     "email": 1020,
     "calculatedAt": "2026-12-25T14:01:00Z",
-    "removedAtApproval": null
+    "removedAtApproval": null,
+    "lengthGroups": [
+      { "firstName": 4, "lastName": 6, "city": 8, "sms": 12, "email": 15 }
+    ]
   },
   "content": {
     "smsBody": "Merhaba {{first_name}}, sepetin seni bekliyor. %50 indirimi kaçırma!",
@@ -93,8 +111,11 @@
 
 - **`status`:** `draft`, `scheduled`, `sending`, `completed`, `cancelled`. `draft` ve `cancelled` dışındakiler hesaplanır.
 - **`segment`, `audience`, `content`, `limitReport`** henüz yoksa `null` olur.
+- **`name`** ilk kural üretiminde LLM'in önerdiği addır; önceden bir ad varsa o korunur. Kural yokken veya öneri kullanılamazken `null` olur, arayüz "Adsız kampanya" yazar.
+- **`phrases`** brief'te geçen sözlerdir, arayüz bunların altını çizer. Koşuldaki liste koşulun, `segment.phrases` ise herkese gönderme isteğinin (`everyone`), teklifin (`offer`), üslubun (`tone`) ve kurala çevrilemeyen isteğin (`unsupported`) kaynağıdır. Yalnızca bilgidir: kitleyi, metni ve onayı etkilemez. `segment.phrases` listeleri her zaman gelir; koşulda söz yoksa alan yazılmaz.
 - **`needsClarification`** gelirse `clarificationQuestion` dolu, `conditions` ve `description` boş, `audience` `null` olur. Pazarlamacı brief'i değiştirip yeniden üretir.
 - **`audience`** önizlemede kaydedilen kitledir. Onayda yalnızca küçülebilir. `sms` ve `email`, oluşan gönderim sayısına güncellenir; kapalı kanal 0 olur. `matched` ve `calculatedAt` önizlemedeki değerde kalır. `removedAtApproval`, önizlemeden sonra açık kanallardaki mesajlarından en az birini kaybeden kişi sayısıdır; yalnızca SMS izni biten kişi de sayılır. Taslakta `null` olur.
+- **`audience.lengthGroups`** arayüzdeki canlı karakter sayacı içindir. Adı, soyadı ve şehri aynı uzunlukta olan kişileri kanal iznine göre sayar; isim içermez. Sayaç yalnızca bilgi verir, onayı yine kayıttaki `limitReport` belirler. Onaydan sonra `null` olur.
 - **`limitReport`** kapalı kanalı içermez, kitle veya içerik yokken `null` olur. `excess`, en uzun metinden kısaltılması gereken karakterdir; aşım yoksa 0.
 - **`approvalBlockers`** boşsa onay düğmesi açılır. Değerler: `segmentMissing`, `clarificationNeeded`, `audienceEmpty`, `contentMissing`, `limitExceeded`.
 
@@ -161,7 +182,7 @@ Kişinin izni olmayan veya kapalı olan kanal `null` olur. Önce her açık kana
 
 `conditions`, kalması istenen koşulların tam listesidir. Her koşul, kampanyada geldiği gibi bütün alanlarıyla gönderilir. Listede olmayan koşul silinir.
 
-- Yalnızca `values`, `value` ve `days` değişebilir. Alan, event veya operatör değişirse 422 `conditionChangeNotAllowed`.
+- Yalnızca `values`, `value` ve `days` değişebilir. Gönderilen `phrases` dikkate alınmaz, kayıtlı olan kalır. Alan, event veya operatör değişirse 422 `conditionChangeNotAllowed`.
 - Bilinmeyen veya tekrar eden `id` ve boş liste de 422 `conditionChangeNotAllowed` alır.
 - Geçersiz değer (listede olmayan şehir, 1-365 dışında gün, aynı koşuldan iki tane) 422 `conditionInvalid` alır.
 
@@ -231,13 +252,13 @@ data: {"status":"sending","channels":{"sms":{"queued":410,"sending":12,"sent":42
 | 400 | `requestInvalid` |
 | 404 | `notFound` |
 | 409 | `versionConflict`, `campaignNotEditable`, `campaignNotScheduled`, `cancellationTooLate` |
-| 422 | `briefInvalid`, `conditionInvalid`, `conditionChangeNotAllowed`, `contentInvalid`, `channelsInvalid`, `approvalBlocked`, `scheduleInvalid`, `segmentRequired`, `llmRefused` |
+| 422 | `briefInvalid`, `nameInvalid`, `conditionInvalid`, `conditionChangeNotAllowed`, `contentInvalid`, `channelsInvalid`, `approvalBlocked`, `scheduleInvalid`, `segmentRequired`, `llmRefused` |
 | 502 | `llmOutputInvalid`, `llmUnavailable` |
 | 500 | `internalError` |
 
 - `llmOutputInvalid`: 3 denemede geçerli çıktı alınamadı veya cevap token sınırında kesildi.
 - `llmUnavailable`: Claude'a ulaşılamadı, key kabul edilmedi, cevap yarıda koptu veya süre doldu. Mock'a geçilmez.
-- Elle düzenlenen içerik limiti aşsa da **kaydedilir** ve onay kilitlenir. `contentInvalid` yalnızca boş alan, bilinmeyen değişken, SMS veya konuda satır sonu ve 5.000 karakteri aşan email metni içindir.
+- Elle düzenlenen içerik limiti aşsa da **kaydedilir** ve onay kilitlenir. `contentInvalid` yalnızca boş alan, bilinmeyen değişken, konuda satır sonu ve 5.000 karakteri aşan email metni içindir.
 - Kural veya kitle yokken ya da `needsClarification` beklerken içerik istemek, kural düzeltmek veya kitleyi yenilemek 422 `segmentRequired` döner.
 
 ## 8. Mock provider

@@ -13,6 +13,15 @@ const (
 
 	unsupportedGender = "Cinsiyete göre seçim"
 	unsupportedAge    = "Yaşa göre seçim"
+
+	nameAbandonedCart = "Sepet hatırlatması"
+	nameCart          = "Sepete ekleyenler"
+	nameNoCart        = "Sepeti boş olanlar"
+	namePurchase      = "Alışveriş teşekkürü"
+	nameNoPurchase    = "Geri kazanım"
+	nameFirstPurchase = "İlk alışveriş"
+	nameCity          = "Şehir duyurusu"
+	nameEveryone      = "Genel duyuru"
 )
 
 // contentTexts are the sentences of one language. Every %s is the discount of the brief.
@@ -24,8 +33,8 @@ type contentTexts struct {
 	offerSubject  string
 	cartSubject   string
 	otherSubject  string
-	smsFormat     string
-	emailFormat   string
+	// messageFormat is the same for both channels: greeting, message and goodbye.
+	messageFormat string
 }
 
 var (
@@ -37,8 +46,7 @@ var (
 		offerSubject:  "{{first_name}}, %s indirim seni bekliyor",
 		cartSubject:   "{{first_name}}, sepetin seni bekliyor",
 		otherSubject:  "{{first_name}}, sana bir mesajımız var",
-		smsFormat:     "Merhaba {{first_name}}! %s",
-		emailFormat:   "Merhaba {{first_name}},\n\n%s\n\nGörüşmek üzere!",
+		messageFormat: "Merhaba {{first_name}},\n\n%s\n\nGörüşmek üzere!",
 	}
 	englishTexts = contentTexts{
 		percentFormat: "%s%%",
@@ -48,7 +56,6 @@ var (
 		offerSubject:  "{{first_name}}, your %s discount is waiting",
 		cartSubject:   "{{first_name}}, your cart is waiting",
 		otherSubject:  "{{first_name}}, we have a message for you",
-		smsFormat:     "Hi {{first_name}}! %s",
-		emailFormat:   "Hi {{first_name}},\n\n%s\n\nSee you soon!",
+		messageFormat: "Hi {{first_name}},\n\n%s\n\nSee you soon!",
 	}
 )

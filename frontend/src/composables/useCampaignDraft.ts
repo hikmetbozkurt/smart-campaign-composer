@@ -22,6 +22,7 @@ import { texts } from '../texts/tr'
 export type DraftTask =
   | 'loading'
   | 'brief'
+  | 'name'
   | 'segment'
   | 'content'
   | 'conditions'
@@ -154,13 +155,6 @@ export function useCampaignDraft() {
     }
   }
 
-  function startNewCampaign() {
-    if (activeTask.value) return
-    campaign.value = null
-    failure.value = null
-    writeCampaignId(null)
-  }
-
   // Not in onMounted: the first picture must already show that a campaign is on its way.
   void reloadCampaign()
 
@@ -173,8 +167,9 @@ export function useCampaignDraft() {
     regenerateContent,
     reloadCampaign,
     retryFailedTask,
-    startNewCampaign,
     approveCampaign,
+    changeName: (name: string) =>
+      changeDraft('name', (draft) => campaignService.changeName(draft, name)),
     changeConditions: (conditions: Condition[]) =>
       changeDraft('conditions', (draft) => campaignService.changeConditions(draft, conditions)),
     refreshAudience: () => changeDraft('audience', campaignService.refreshAudience),

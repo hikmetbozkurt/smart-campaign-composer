@@ -111,6 +111,11 @@ func TestLateWorkerCannotTouchATakenOverDelivery(t *testing.T) {
 		t.Errorf("attempt after the takeover = %+v, want the first one counted as uncertain", second)
 	}
 
+	for assignment, expected := range map[delivery.Assignment]bool{late: false, owner: true} {
+		if isAllowed, err := store.IsStillAllowed(t.Context(), assignment); err != nil || isAllowed != expected {
+			t.Errorf("IsStillAllowed with token %s = %v, %v, want %v", assignment.LeaseToken, isAllowed, err, expected)
+		}
+	}
 	_, _, beginErr := store.BeginAttempt(t.Context(), late)
 	failed := delivery.Decision{Status: delivery.StatusFailed, Reason: delivery.ReasonRejected}
 	lateErrors := map[string]error{

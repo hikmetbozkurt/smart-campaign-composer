@@ -44,6 +44,7 @@ var apiErrors = []apiError{
 	{campaign.ErrVersionConflict, http.StatusConflict, "versionConflict", messageVersionConflict},
 	{campaign.ErrNotEditable, http.StatusConflict, "campaignNotEditable", messageCampaignNotEditable},
 	{campaign.ErrBriefInvalid, http.StatusUnprocessableEntity, "briefInvalid", messageBriefInvalid},
+	{campaign.ErrNameInvalid, http.StatusUnprocessableEntity, "nameInvalid", messageNameInvalid},
 	{campaign.ErrSegmentMissing, http.StatusUnprocessableEntity, "segmentRequired", messageSegmentRequired},
 	{segment.ErrChangeNotAllowed, http.StatusUnprocessableEntity, "conditionChangeNotAllowed", messageConditionChangeNotAllowed},
 	{segment.ErrInvalidRule, http.StatusUnprocessableEntity, "conditionInvalid", messageConditionInvalid},

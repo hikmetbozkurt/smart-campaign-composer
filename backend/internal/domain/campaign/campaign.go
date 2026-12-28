@@ -38,6 +38,7 @@ type Progress struct {
 
 var (
 	ErrBriefInvalid    = errors.New("campaign brief is empty or too long")
+	ErrNameInvalid     = errors.New("campaign name is empty, too long or not one line")
 	ErrNotFound        = errors.New("campaign not found")
 	ErrNotEditable     = errors.New("campaign is not a draft")
 	ErrVersionConflict = errors.New("campaign was changed by someone else")
@@ -45,9 +46,10 @@ var (
 	ErrSegmentMissing = errors.New("campaign has no segment")
 )
 
-// Campaign is a stored campaign. Segment, Audience and Content are nil until they are made.
+// Campaign is a stored campaign. Name, Segment, Audience and Content are nil until they are made.
 type Campaign struct {
 	ID       string
+	Name     *string
 	Version  int
 	Status   Status
 	Brief    string
@@ -92,7 +94,9 @@ func (c Campaign) CheckSegmentReady() error {
 
 // Summary is a campaign as it appears in the list.
 type Summary struct {
-	ID        string
+	ID string
+	// Name is nil until the brief has a segment.
+	Name      *string
 	Status    Status
 	Brief     string
 	CreatedAt time.Time

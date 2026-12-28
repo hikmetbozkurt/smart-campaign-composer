@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 
+import { buildSegmentCampaign } from '../testing/campaignFixtures'
 import { exampleBriefs, texts } from '../texts/tr'
 import BriefForm from './BriefForm.vue'
 
@@ -8,7 +9,7 @@ function mountForm(props = {}) {
   return mount(BriefForm, {
     props: {
       storedBrief: '',
-      hasSegment: false,
+      segment: null,
       isBusy: false,
       hasUnsavedChanges: false,
       ...props,
@@ -43,8 +44,22 @@ it('is locked while something runs', async () => {
   expect(form.emitted('generate')).toBeUndefined()
 })
 
-it('offers new answers for a stored brief', () => {
-  const form = mountForm({ storedBrief: 'Merhaba', hasSegment: true })
+it('shows how the brief was read, and offers new answers for it', async () => {
+  const { segment, brief } = buildSegmentCampaign()
+  const form = mountForm({ storedBrief: brief, segment })
+  expect(form.find('textarea').exists()).toBe(false)
+  expect(form.get('.interpretedBrief a').text()).toContain('kitle: sepete ekledi')
+
+  await form.get('.editBrief').trigger('click')
   expect(form.get('button[type="submit"]').text()).toBe(texts.brief.regenerate)
   expect(form.find('.examples').exists()).toBe(false)
+})
+
+it('asks for the brief again while it is unclear', () => {
+  const segment = {
+    ...buildSegmentCampaign().segment!,
+    outcome: 'needsClarification' as const,
+    conditions: [],
+  }
+  expect(mountForm({ storedBrief: 'Yaz', segment }).find('textarea').exists()).toBe(true)
 })

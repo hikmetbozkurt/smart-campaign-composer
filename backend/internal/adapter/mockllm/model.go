@@ -38,6 +38,8 @@ type segmentAnswer struct {
 	Conditions            []segment.Condition `json:"conditions"`
 	UnsupportedRequests   []string            `json:"unsupportedRequests"`
 	ClarificationQuestion *string             `json:"clarificationQuestion"`
+	Phrases               segment.Phrases     `json:"phrases"`
+	CampaignName          string              `json:"campaignName"`
 }
 
 // IdentifySegment implements composer.SegmentModel. Mock answers cost nothing, so they are not kept.
@@ -45,11 +47,12 @@ func (m *Model) IdentifySegment(composer.SegmentRequest) string { return "" }
 
 // ProposeSegment implements composer.SegmentModel.
 func (m *Model) ProposeSegment(_ context.Context, request composer.SegmentRequest) ([]byte, error) {
-	brief := foldText(request.Brief)
-	answer := segmentAnswer{Outcome: segment.OutcomeSegment, UnsupportedRequests: findUnsupportedRequests(brief)}
+	original := newBriefText(request.Brief)
+	brief := original.folded
+	answer := segmentAnswer{Outcome: segment.OutcomeSegment, UnsupportedRequests: findUnsupportedRequests(brief), Phrases: findPhrases(original)}
 
-	cityConditions, briefWithoutCities := findCityConditions(brief, request.Cities)
-	behaviorConditions, question := findBehaviorConditions(brief)
+	cityConditions, briefWithoutCities := findCityConditions(original, request.Cities)
+	behaviorConditions, question := findBehaviorConditions(original)
 	// A nil list would become null in the JSON, and that is not a valid answer.
 	answer.Conditions = append(append([]segment.Condition{}, cityConditions...), behaviorConditions...)
 
@@ -66,6 +69,7 @@ func (m *Model) ProposeSegment(_ context.Context, request composer.SegmentReques
 		// "All women" must not become "all users", so an unsupported request rules out everyone.
 		if everyonePattern.MatchString(brief) && len(answer.UnsupportedRequests) == 0 {
 			answer.Outcome = segment.OutcomeAllUsers
+			answer.Phrases.Everyone = original.quoteAll(everyonePattern)
 		} else {
 			question = questionAudience
 		}
@@ -75,6 +79,7 @@ func (m *Model) ProposeSegment(_ context.Context, request composer.SegmentReques
 		answer.Conditions = []segment.Condition{}
 		answer.ClarificationQuestion = &question
 	}
+	answer.CampaignName = suggestName(answer.Conditions)
 	return json.Marshal(answer)
 }
 
@@ -101,7 +106,8 @@ func hasAlternatives(briefWithoutCities string) bool {
 }
 
 // findCityConditions also returns the brief without the cities it has found.
-func findCityConditions(brief string, cities []string) ([]segment.Condition, string) {
+func findCityConditions(original briefText, cities []string) ([]segment.Condition, string) {
+	brief := original.folded
 	if len(cities) == 0 {
 		return nil, brief
 	}
@@ -109,25 +115,25 @@ func findCityConditions(brief string, cities []string) ([]segment.Condition, str
 	for i, city := range cities {
 		foldedCities[i] = foldText(city)
 	}
-	var included, excluded []string
+	included, excluded := newCityCondition(segment.OperatorIn), newCityCondition(segment.OperatorNotIn)
 	cityPattern := buildCityPattern(foldedCities)
-	for _, match := range cityPattern.FindAllStringSubmatch(brief, -1) {
+	for _, match := range cityPattern.FindAllStringSubmatchIndex(brief, -1) {
 		target := &included
-		if match[1] != "" || match[3] != "" {
+		if readGroup(brief, match, 1) != "" || readGroup(brief, match, 3) != "" {
 			target = &excluded
 		}
 		for i, city := range foldedCities {
-			if strings.Contains(match[2], city) && !slices.Contains(*target, cities[i]) {
-				*target = append(*target, cities[i])
+			if strings.Contains(readGroup(brief, match, 2), city) && !slices.Contains(target.Values, cities[i]) {
+				target.Values = append(target.Values, cities[i])
 			}
 		}
+		target.Phrases = append(target.Phrases, cityEndingPattern.ReplaceAllString(original.quote(match[:2]), ""))
 	}
 	var conditions []segment.Condition
-	if len(included) > 0 {
-		conditions = append(conditions, newCityCondition(segment.OperatorIn, included))
-	}
-	if len(excluded) > 0 {
-		conditions = append(conditions, newCityCondition(segment.OperatorNotIn, excluded))
+	for _, condition := range []segment.Condition{included, excluded} {
+		if len(condition.Values) > 0 {
+			conditions = append(conditions, condition)
+		}
 	}
 	return conditions, cityPattern.ReplaceAllString(brief, " ")
 }
@@ -156,7 +162,8 @@ func findUnknownCity(brief string, cities []string) string {
 }
 
 // findBehaviorConditions returns the cart and purchase conditions, or the question that must be answered first.
-func findBehaviorConditions(brief string) ([]segment.Condition, string) {
+func findBehaviorConditions(original briefText) ([]segment.Condition, string) {
+	brief := original.folded
 	periods := findPeriods(brief)
 	for _, period := range periods {
 		if period.days < 1 || period.days > maxPeriodDays {
@@ -172,15 +179,21 @@ func findBehaviorConditions(brief string) ([]segment.Condition, string) {
 		noPurchase = bareNoPurchasePattern.FindStringIndex(brief)
 	}
 	abandonedCart := abandonedCartPattern.FindStringIndex(brief)
+	// An abandoned cart can stand in two places: "added to the cart" and "did not buy".
+	var withoutPurchase []int
 	if abandonedCart == nil && cart != nil && noPurchase != nil && isSamePeriod(periods, cart, noPurchase) {
-		abandonedCart = cart
+		abandonedCart, withoutPurchase = cart, noPurchase
 	}
 	if abandonedCart != nil {
 		cart, noPurchase = nil, nil
 	}
 
-	if len(periods) == 0 && noPurchase != nil && cart == nil && noCart == nil && purchase == nil && neverPattern.MatchString(brief) {
-		return []segment.Condition{newNeverPurchasedCondition()}, ""
+	if len(periods) == 0 && noPurchase != nil && cart == nil && noCart == nil && purchase == nil {
+		if never := neverPattern.FindStringIndex(brief); never != nil {
+			condition := newNeverPurchasedCondition()
+			condition.Phrases = original.quoteTogether(never, noPurchase)
+			return []segment.Condition{condition}, ""
+		}
 	}
 
 	behaviors := []struct {
@@ -202,8 +215,13 @@ func findBehaviorConditions(brief string) ([]segment.Condition, string) {
 		if len(periods) == 0 {
 			return nil, questionPeriod
 		}
-		days := findPeriodFor(periods, behavior.position).days
-		conditions = append(conditions, segment.Condition{ConditionType: behavior.kind, Days: &days})
+		period := findPeriodFor(periods, behavior.position)
+		condition := segment.Condition{ConditionType: behavior.kind, Days: &period.days}
+		condition.Phrases = original.quoteTogether([]int{period.start, period.end}, behavior.position)
+		if behavior.kind.SubsequentEvent != "" && withoutPurchase != nil {
+			condition.Phrases = append(condition.Phrases, original.quote(withoutPurchase))
+		}
+		conditions = append(conditions, condition)
 	}
 	if len(conditions) == 0 && len(periods) > 0 {
 		return nil, questionBehavior
@@ -213,6 +231,7 @@ func findBehaviorConditions(brief string) ([]segment.Condition, string) {
 
 type briefPeriod struct {
 	start int
+	end   int
 	days  int
 }
 
@@ -231,7 +250,7 @@ func findPeriods(brief string) []briefPeriod {
 			}
 			number = parsed
 		}
-		periods = append(periods, briefPeriod{start: match[0], days: number * unitDays[unit]})
+		periods = append(periods, briefPeriod{start: match[0], end: match[1], days: number * unitDays[unit]})
 	}
 	return periods
 }
@@ -268,8 +287,8 @@ func findOutside(matches [][]int, excluded []int) []int {
 	return nil
 }
 
-func newCityCondition(operator segment.Operator, cities []string) segment.Condition {
-	return segment.Condition{ConditionType: segment.ConditionType{Field: segment.FieldCity, Operator: operator}, Values: cities}
+func newCityCondition(operator segment.Operator) segment.Condition {
+	return segment.Condition{ConditionType: segment.ConditionType{Field: segment.FieldCity, Operator: operator}}
 }
 
 func newNeverPurchasedCondition() segment.Condition {

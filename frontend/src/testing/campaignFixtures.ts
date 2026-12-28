@@ -6,6 +6,7 @@ export const cityCondition: Condition = {
   field: 'city',
   operator: 'in',
   values: ['İstanbul'],
+  phrases: ['İstanbul'],
 }
 
 export const cartCondition: Condition = {
@@ -14,6 +15,7 @@ export const cartCondition: Condition = {
   operator: 'latestWithoutSubsequentEvent',
   subsequentEvent: 'purchase',
   days: 30,
+  phrases: ['Sepetini unutanlara'],
 }
 
 export const contentTexts: ContentTexts = {
@@ -36,6 +38,7 @@ export function buildBriefCampaign(changes: Partial<Campaign> = {}): Campaign {
   return {
     id: '0b0f6c1e-5f0e-4d57-9f0a-3f1f7f0f2a11',
     version: 1,
+    name: null,
     status: 'draft',
     brief: 'Sepetini unutanlara yaz',
     segment: null,
@@ -54,12 +57,14 @@ export function buildBriefCampaign(changes: Partial<Campaign> = {}): Campaign {
 export function buildSegmentCampaign(changes: Partial<Campaign> = {}): Campaign {
   return buildBriefCampaign({
     version: 2,
+    name: 'Sepet hatırlatması',
     segment: {
       outcome: 'segment',
       conditions: [cityCondition, cartCondition],
       description: 'Şehir: İstanbul.',
       unsupportedRequests: [],
       clarificationQuestion: null,
+      phrases: { everyone: [], offer: [], tone: [], unsupported: [] },
     },
     audience: {
       matched: 1140,
@@ -67,6 +72,10 @@ export function buildSegmentCampaign(changes: Partial<Campaign> = {}): Campaign 
       email: 1020,
       calculatedAt: '2026-12-25T14:01:00Z',
       removedAtApproval: null,
+      lengthGroups: [
+        { firstName: 4, lastName: 4, city: 8, sms: 838, email: 1010 },
+        { firstName: 18, lastName: 13, city: 8, sms: 12, email: 10 },
+      ],
     },
     approvalBlockers: ['contentMissing'],
     ...changes,
@@ -92,7 +101,7 @@ export function buildApprovedCampaign(): Campaign {
     ...ready,
     status: 'sending',
     approvedAt: '2026-12-25T14:05:00Z',
-    audience: { ...ready.audience!, removedAtApproval: 3 },
+    audience: { ...ready.audience!, removedAtApproval: 3, lengthGroups: null },
   }
 }
 

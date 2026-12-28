@@ -1,6 +1,7 @@
 package content
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -54,6 +55,42 @@ func MeasureVariables(recipients []Recipient) []VariableLength {
 		}
 	}
 	return lengths
+}
+
+// LengthGroup counts the people whose first name, last name and city have the same numbers of characters.
+type LengthGroup struct {
+	FirstName int `json:"firstName"`
+	LastName  int `json:"lastName"`
+	City      int `json:"city"`
+	// SMS and Email count the people of the group that the channel reaches.
+	SMS   int `json:"sms"`
+	Email int `json:"email"`
+}
+
+// GroupByLength gives enough to check a text against the limits for every recipient, without telling any value.
+func GroupByLength(recipients []Recipient) []LengthGroup {
+	groups := []LengthGroup{}
+	positions := map[LengthGroup]int{}
+	for _, recipient := range recipients {
+		lengths := LengthGroup{
+			FirstName: utf8.RuneCountInString(recipient.FirstName),
+			LastName:  utf8.RuneCountInString(recipient.LastName),
+			City:      utf8.RuneCountInString(recipient.City),
+		}
+		position, isKnown := positions[lengths]
+		if !isKnown {
+			position = len(groups)
+			positions[lengths] = position
+			groups = append(groups, lengths)
+		}
+		if slices.Contains(recipient.Channels, delivery.ChannelSMS) {
+			groups[position].SMS++
+		}
+		if slices.Contains(recipient.Channels, delivery.ChannelEmail) {
+			groups[position].Email++
+		}
+	}
+	return groups
 }
 
 // removeVariables leaves a space, so that the text around a variable does not grow together.

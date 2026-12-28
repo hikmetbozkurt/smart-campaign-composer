@@ -5,6 +5,7 @@ import { channels } from '../services/campaignTypes'
 import type { ChannelProgress, Progress } from '../services/trackingTypes'
 import { formatCount } from '../texts/format'
 import { texts } from '../texts/tr'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps<{ progress: Progress | null; isConnectionLost: boolean }>()
 
@@ -19,10 +20,13 @@ function summarize(counts: ChannelProgress) {
   const { sent, failed, skipped, unknown, sentPerSecond, pausedUntil } = counts
   const waiting = counts.queued + counts.sending
   const finished = sent + failed + skipped + unknown
+  const total = waiting + finished
   return {
     counts: { waiting, sent, failed, skipped, unknown },
     finished,
-    total: waiting + finished,
+    total,
+    sentShare: { width: `${(sent / total) * 100}%` },
+    otherShare: { width: `${((finished - sent) / total) * 100}%` },
     // Both describe the sending, and there is none any more.
     pace: waiting > 0 ? describePace(sentPerSecond, pausedUntil) : '',
     isPaused: waiting > 0 && pausedUntil !== null,
@@ -41,94 +45,158 @@ function describePace(sentPerSecond: number, pausedUntil: string | null) {
     <p v-if="isConnectionLost" role="status" class="notice">
       {{ texts.tracking.connectionLost }}
     </p>
-    <p v-else-if="!progress" role="status">{{ texts.tracking.connecting }}</p>
-    <div class="channelCards">
+    <p v-else-if="!progress" role="status" class="connecting">{{ texts.tracking.connecting }}</p>
+    <div class="channelColumns">
       <article
-        v-for="{ channel, counts, finished, total, pace, isPaused } in shownChannels"
+        v-for="{
+          channel,
+          counts,
+          finished,
+          total,
+          sentShare,
+          otherShare,
+          pace,
+          isPaused,
+        } in shownChannels"
         :key="channel"
         :data-channel="channel"
       >
-        <h3>{{ texts.content.channelNames[channel] }}</h3>
-        <progress
-          :value="finished"
-          :max="total"
+        <div class="titleRow">
+          <h2><AppIcon :name="channel" /> {{ texts.content.channelNames[channel] }}</h2>
+          <p class="pace" :class="{ isPaused }">{{ pace }}</p>
+        </div>
+        <p class="finished">
+          <strong class="bigNumber">{{ formatCount(finished) }}</strong>
+          {{ texts.tracking.total(formatCount(total)) }}
+        </p>
+        <div
+          role="progressbar"
+          aria-valuemin="0"
+          :aria-valuenow="finished"
+          :aria-valuemax="total"
           :aria-label="texts.content.channelNames[channel]"
-        ></progress>
-        <p>{{ texts.tracking.finished(formatCount(finished), formatCount(total)) }}</p>
+        >
+          <div class="sentShare" :style="sentShare"></div>
+          <div class="otherShare" :style="otherShare"></div>
+        </div>
         <dl>
           <div v-for="(count, name) in counts" :key="name" :data-count="name">
             <dt>{{ texts.tracking.counts[name] }}</dt>
-            <dd>{{ formatCount(count) }}</dd>
+            <dd :class="{ isFailed: name === 'failed' && count > 0 }">{{ formatCount(count) }}</dd>
           </div>
         </dl>
-        <p class="pace" :class="{ isPaused }">{{ pace }}</p>
       </article>
     </div>
-    <p class="hint">{{ texts.tracking.unknownHint }}</p>
   </div>
 </template>
 
 <style scoped>
-.deliveryProgress {
+.channelColumns {
   display: grid;
-  gap: 1rem;
-}
-
-.channelCards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  gap: 1.5rem;
+  border-bottom: 1px solid var(--ruleColor);
 }
 
 article {
-  --channelColor: var(--smsColor);
-
   display: grid;
+  gap: 1.125rem;
+  align-content: start;
+  padding: 1.75rem var(--pagePadding) 1.625rem;
+}
+
+@media (min-width: 62.5rem) {
+  .channelColumns {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  article + article {
+    border-left: 1px solid var(--ruleColor);
+  }
+}
+
+@media (max-width: 62.49rem) {
+  article + article {
+    border-top: 1px solid var(--ruleColor);
+  }
+}
+
+.connecting,
+.deliveryProgress > .notice {
+  margin: 1rem var(--pagePadding);
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h2 {
+  display: flex;
   gap: 0.75rem;
-  padding: 1rem;
-  border-top: 4px solid var(--channelColor);
-  background: var(--surfaceColor);
+  align-items: center;
+  font-size: 1.3125rem;
 }
 
-article[data-channel='email'] {
-  --channelColor: var(--emailColor);
+.pace {
+  color: var(--mutedColor);
+  font-size: 1rem;
 }
 
-h3 {
-  color: var(--channelColor);
+.isPaused {
+  color: var(--accentTextColor);
+  font-weight: 700;
 }
 
-progress {
-  width: 100%;
-  height: 0.75rem;
-  accent-color: var(--channelColor);
+.finished {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  align-items: baseline;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+[role='progressbar'] {
+  display: flex;
+  overflow: hidden;
+  height: 0.8125rem;
+  border-radius: 0.4375rem;
+  background: var(--trackColor);
+}
+
+.sentShare {
+  background: var(--textColor);
+}
+
+/* Finished, but not sent: failed, skipped or unknown. */
+.otherShare {
+  background: repeating-linear-gradient(135deg, var(--textColor) 0 2px, transparent 2px 6px);
 }
 
 dl {
-  display: grid;
-  gap: 0.25rem;
   margin: 0;
 }
 
 dl > div {
   display: flex;
   justify-content: space-between;
+  padding: 0.5625rem 0;
+  border-bottom: 1px solid var(--lineColor);
+}
+
+dl > div:last-child {
+  border-bottom: 0;
 }
 
 dd {
   margin: 0;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 700;
 }
 
-/* Keeps its line when it is empty, so that the page does not jump at the end. */
-.pace {
-  min-height: 1lh;
-  font-variant-numeric: tabular-nums;
-}
-
-.isPaused {
-  color: var(--warningColor);
-  font-weight: 600;
+.isFailed {
+  color: var(--dangerColor);
 }
 </style>

@@ -26,12 +26,11 @@ function removeCity(removed: string) {
 
 <template>
   <div class="cityPicker" role="group" :aria-label="label">
-    <span>{{ label }}</span>
     <button
       v-for="city in chosenCities"
       :key="city"
       type="button"
-      class="chosenCity"
+      class="plainButton chosenCity"
       :disabled="isLocked || chosenCities.length === 1"
       :title="chosenCities.length === 1 ? texts.cities.lastCity : undefined"
       :aria-label="texts.cities.remove(city)"
@@ -41,7 +40,9 @@ function removeCity(removed: string) {
     </button>
     <template v-if="cityListStatus === 'failed'">
       <span role="alert">{{ texts.cities.failed }}</span>
-      <button type="button" @click="loadCities">{{ texts.failure.retry }}</button>
+      <button type="button" class="plainButton" @click="loadCities">
+        {{ texts.failure.retry }}
+      </button>
     </template>
     <select
       v-else-if="cityListStatus === 'loading' || otherCities.length"
@@ -62,12 +63,32 @@ function removeCity(removed: string) {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0 1rem;
   align-items: center;
   min-width: 0;
 }
 
+/* The last city is a plain value, not a button that is out of order. */
+.chosenCity:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
 .chosenCity {
+  gap: 0.375rem;
+}
+
+select {
+  width: 8rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mutedColor);
+  font-size: 0.9375rem;
+}
+
+select > option {
   background: var(--surfaceColor);
+  color: var(--textColor);
 }
 </style>

@@ -58,9 +58,10 @@ func NewClient(baseURL string, timeout time.Duration, logger *slog.Logger) *Clie
 // a slow connection does not make the answer old. The error is delivery.ErrHeldBack when the message did not leave
 // because of that answer.
 func (c *Client) Send(ctx context.Context, assignment delivery.Assignment, isStillAllowed func() bool) (delivery.Result, error) {
+	// Before the timeout, so that a request that timed out never looks shorter than it.
+	startedAt := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	startedAt := time.Now()
 	result, err := c.request(ctx, assignment, isStillAllowed)
 	result.Duration = time.Since(startedAt)
 	if errors.Is(err, delivery.ErrHeldBack) {

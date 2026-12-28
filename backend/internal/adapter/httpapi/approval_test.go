@@ -69,7 +69,7 @@ func TestApprovalClosesTheCampaign(t *testing.T) {
 		len(approved.ApprovalBlockers) != 0 || approved.LimitReport.SMS.Checked != 1 {
 		t.Errorf("approved campaign = %+v", approved)
 	}
-	if audience := approved.Audience; audience.Matched != 1 || audience.SMS != 1 || audience.Email != 1 || *audience.RemovedAtApproval != 0 {
+	if audience := approved.Audience; audience.Matched != 1 || audience.SMS != 1 || audience.Email != 1 || *audience.RemovedAtApproval != 0 || audience.LengthGroups != nil {
 		t.Errorf("audience = %+v", audience)
 	}
 	if after := api.request(http.MethodGet, path+"/previews", "").Body.String(); after != previews {

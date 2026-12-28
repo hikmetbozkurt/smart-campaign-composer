@@ -18,15 +18,24 @@ test('a brief becomes an approved campaign that reaches everybody once', async (
 
   await campaignPage.generateDraft(exampleBriefs[0].brief)
   await expect(campaignPage.approvalStatus).toContainText(texts.approval.ready)
+  await expect(campaignPage.interpretedPhrases).toHaveText([
+    /Son 30 günde sepetine ürün ekleyip/,
+    /alışveriş yapmayan/,
+    /İstanbul/,
+    /%30 indirim/,
+    /Samimi ama kısa/,
+  ])
   await expect(campaignPage.smsField).toHaveValue(/%30/)
   expect(await campaignPage.readReachableCount('sms')).toBe(smsCount)
   expect(await campaignPage.readReachableCount('email')).toBe(emailCount)
 
   await campaignPage.approveButton.click()
-  for (const count of [smsCount, emailCount]) {
-    await expect(campaignPage.approvalDialog).toContainText(
-      texts.approval.messageCount(formatCount(count)),
-    )
+  const { messageCount } = texts.approval
+  for (const message of [
+    messageCount.sms(formatCount(smsCount)),
+    messageCount.email(formatCount(emailCount)),
+  ]) {
+    await expect(campaignPage.approvalDialog).toContainText(message)
   }
   // A refused, a postponed and an unanswered message: the worker must repeat them without a double.
   await mockProvider.queueFaults(['unavailable', 'rateLimitedSeconds', 'dropAfterAccept'])

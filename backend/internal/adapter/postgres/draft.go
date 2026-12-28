@@ -89,12 +89,12 @@ func (r campaignRecords) readCampaign(ctx context.Context, tx pgx.Tx, campaignID
 			SELECT channel FROM campaign_audience WHERE campaign_id = $1
 			UNION ALL SELECT channel FROM deliveries WHERE campaign_id = $1
 		)
-		SELECT c.id::text, c.version, `+statusExpression+`, c.brief, c.segment, c.channels, c.created_at, c.approved_at,
+		SELECT c.id::text, c.name, c.version, `+statusExpression+`, c.brief, c.segment, c.channels, c.created_at, c.approved_at,
 		       c.audience_matched_count, c.audience_calculated_at, c.audience_removed_count, c.sms_body, c.email_subject, c.email_body,
 		       (SELECT count(*) FROM reached WHERE channel = $2),
 		       (SELECT count(*) FROM reached WHERE channel = $3)
 		FROM campaigns c WHERE c.id = $1`, campaignID, delivery.ChannelSMS, delivery.ChannelEmail).
-		Scan(&found.ID, &found.Version, &found.Status, &found.Brief, &ruleJSON, &found.Channels, &found.CreatedAt, &found.ApprovedAt,
+		Scan(&found.ID, &found.Name, &found.Version, &found.Status, &found.Brief, &ruleJSON, &found.Channels, &found.CreatedAt, &found.ApprovedAt,
 			&matchedCount, &calculatedAt, &audience.RemovedAtApproval, &smsBody, &emailSubject, &emailBody, &audience.SMS, &audience.Email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return campaign.Campaign{}, campaign.ErrNotFound

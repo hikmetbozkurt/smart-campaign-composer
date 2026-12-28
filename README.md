@@ -30,13 +30,13 @@ Portlar doluysa `.env.example` dosyasını `.env` adıyla kopyala, `WEB_PORT` ve
 
 ## Arayüzü deneme
 
-<http://localhost:8080> adresinde bir örnek brief seç ve **Kitleyi ve metinleri üret** düğmesine bas. Önce kitle hesaplanır, sonra metinler ekrana akar. Aynı ekranda koşulun değerini değiştirebilir veya koşulu silebilir, metni düzenleyebilir, bir kanalı kapatabilir ve gerçek alıcı örnekleriyle önizleyebilirsin. **Onay durumu** bölümü onayı neyin engellediğini yazar.
+<http://localhost:8080> adresinde bir örnek brief seç ve **Kitleyi ve metinleri üret** düğmesine bas. Önce kitle hesaplanır, sonra metinler ekrana akar. Brief'te anlaşılan sözlerin altı çizilir; üzerine gelince ilgili koşul veya bölüm işaretlenir. Aynı ekranda kampanyanın adını ve koşulun değerini değiştirebilir veya koşulu silebilir, metni düzenleyebilir, bir kanalı kapatabilir ve gerçek alıcı örnekleriyle önizleyebilirsin. Üstteki çubuk kaydedilmemiş değişikliği ve onayı neyin engellediğini yazar. Açık ve koyu tema başlıktan seçilir.
 
-Engel yoksa **Onayla** düğmesi mesaj sayılarını gösterip son kez sorar. **Onayla ve gönder** ile gönderim hemen başlar ve canlı takip ekranı açılır: kanal başına bekleyen, giden, başarısız, atlanan ve belirsiz sayıları, hız ve 429 molası saniyede bir yenilenir. Aynı ekrandaki **Gönderim listesi** durum ve kanala göre süzülür; **İzni kapat** kişinin bekleyen mesajını sırası gelince atlatır.
+Engel yoksa **Onaya geç** düğmesi mesaj sayılarını gösterip son kez sorar. **Onayla ve gönder** ile gönderim hemen başlar ve canlı takip ekranı açılır: kanal başına bekleyen, giden, başarısız, atlanan ve belirsiz sayıları, hız ve 429 molası saniyede bir yenilenir. Aynı ekrandaki **Gönderim listesi** durum ve kanala göre süzülür; **İzin** anahtarını kapatmak kişinin bekleyen mesajını sırası gelince atlatır.
 
 Bağlantının kendiliğinden döndüğünü görmek için gönderim sürerken `docker compose restart api` çalıştır; worker'lar bu sırada göndermeye devam eder.
 
-Açık kampanya sayfa adresinde (`?campaign=...`) durur; sayfa yenilenince taslak kaybolmaz, yalnızca kaydedilmemiş düzenlemeler gider. Eski kampanyalar açılış ekranındaki listededir.
+Açık kampanya sayfa adresinde (`?campaign=...`) durur; sayfa yenilenince taslak kaybolmaz, yalnızca kaydedilmemiş düzenlemeler gider. Eski kampanyalar açılış ekranındaki listededir, onaylananlar **Gönderimler** menüsündedir.
 
 ## API'yi deneme
 

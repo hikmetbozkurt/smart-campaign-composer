@@ -21,6 +21,9 @@ export function useDeliveries(campaignId: string, progress: Ref<Progress | null>
   const changingDeliveryId = ref<string | null>(null)
   const pageNumber = computed(() => cursors.value.length + 1)
 
+  // The same for the page that was asked for last. It becomes the page on the screen when it arrives,
+  // so a second click in the meantime asks for the same page again.
+  let requestedCursors: string[] = []
   let lastRequest = 0
   let isLoading = false
   let isRefreshDue = false
@@ -29,10 +32,12 @@ export function useDeliveries(campaignId: string, progress: Ref<Progress | null>
     const request = ++lastRequest
     isLoading = true
     isRefreshDue = false
+    const wantedCursors = requestedCursors
     try {
-      const loaded = await fetchDeliveries(campaignId, filter, cursors.value.at(-1))
+      const loaded = await fetchDeliveries(campaignId, filter, wantedCursors.at(-1))
       // Another page was asked for in the meantime.
       if (request !== lastRequest) return
+      cursors.value = wantedCursors
       page.value = loaded
       failureMessage.value = ''
     } catch (error) {
@@ -54,12 +59,12 @@ export function useDeliveries(campaignId: string, progress: Ref<Progress | null>
 
   function openNextPage() {
     if (!page.value?.nextCursor) return
-    cursors.value.push(page.value.nextCursor)
+    requestedCursors = [...cursors.value, page.value.nextCursor]
     return loadPage()
   }
 
   function openPreviousPage() {
-    cursors.value.pop()
+    requestedCursors = cursors.value.slice(0, -1)
     return loadPage()
   }
 
@@ -79,6 +84,7 @@ export function useDeliveries(campaignId: string, progress: Ref<Progress | null>
   }
 
   watch(filter, () => {
+    requestedCursors = []
     cursors.value = []
     page.value = null
     void loadPage()

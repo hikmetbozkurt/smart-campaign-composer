@@ -65,7 +65,7 @@ Brief: `{{$brief}}`
 {{if .Failure}}
 - Metin yok: {{.Failure}}
 {{else}}
-- **SMS** (en uzun {{.Limits.SMS.Longest}} / {{.Limits.SMS.Limit}}): {{.Texts.SMSBody}}
+- **SMS** (en uzun {{.Limits.SMS.Longest}} / {{.Limits.SMS.Limit}})
 - **Konu** (en uzun {{.Limits.EmailSubject.Longest}} / {{.Limits.EmailSubject.Limit}}): {{.Texts.EmailSubject}}
 {{- if .LacksDiscount}}
 - **Eksik indirim:** {{$expected.Discount}}
@@ -73,6 +73,14 @@ Brief: `{{$brief}}`
 {{- range .Warnings}}
 - **Brief'te yok:** {{warning .}}
 {{- end}}
+
+SMS:
+
+```text
+{{.Texts.SMSBody}}
+```
+
+E-posta:
 
 ```text
 {{.Texts.EmailBody}}

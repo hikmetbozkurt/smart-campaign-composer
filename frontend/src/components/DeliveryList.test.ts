@@ -96,7 +96,8 @@ it('withdraws the consent of one person on one channel', async () => {
     nextCursor: null,
   })
   const button = list.get('.consent button')
-  expect(button.attributes('aria-label')).toBe('İzni kapat: Ayşe Kaya, SMS')
+  expect(button.attributes('aria-label')).toBe('İzin: Ayşe Kaya, SMS')
+  expect(button.attributes('aria-checked')).toBe('true')
   await button.trigger('click')
   await flushPromises()
   expect(changeConsent).toHaveBeenCalledExactlyOnceWith(queued, false)
@@ -126,4 +127,56 @@ it('tells when the consent could not be changed', async () => {
   await list.get('.consent button').trigger('click')
   await flushPromises()
   expect(list.find('[role="alert"]').exists()).toBe(false)
+})
+
+it('moves one page when the button is clicked again before the page arrives', async () => {
+  fetchMock.mockImplementation(async (_, __, cursor) => ({
+    deliveries: [buildDelivery({ id: cursor ? `after ${cursor}` : 'first' })],
+    nextCursor: { '': 'd1', d1: 'd2', d2: 'd3' }[cursor ?? ''] ?? null,
+  }))
+  const list = await openList()
+  const clickTwice = async (button: string) => {
+    void list.get(button).trigger('click')
+    void list.get(button).trigger('click')
+    await flushPromises()
+  }
+
+  await clickTwice('.nextPage')
+  expect(list.text()).toContain(texts.deliveries.page(2))
+  expect(readLastRequest().cursor).toBe('d1')
+
+  await clickTwice('.nextPage')
+  expect(list.text()).toContain(texts.deliveries.page(3))
+  expect(readLastRequest().cursor).toBe('d2')
+
+  await clickTwice('.previousPage')
+  expect(list.text()).toContain(texts.deliveries.page(2))
+  expect(readLastRequest().cursor).toBe('d1')
+})
+
+it('stays on its page when the next one does not arrive', async () => {
+  const list = await openList()
+  fetchMock.mockRejectedValueOnce(createConnectionLostError())
+  await list.get('.nextPage').trigger('click')
+  await flushPromises()
+  expect(list.get('[role="alert"]').text()).toBe(texts.connectionLost)
+  expect(list.text()).toContain(texts.deliveries.page(1))
+
+  await list.get('.nextPage').trigger('click')
+  await flushPromises()
+  expect(readLastRequest().cursor).toBe('d1')
+  expect(list.text()).toContain(texts.deliveries.page(2))
+})
+
+it('still opens the next page when a consent is stored in the meantime', async () => {
+  const list = await openList()
+  let storeConsent!: (answer: object) => void
+  vi.mocked(changeConsent).mockReturnValue(new Promise((resolve) => (storeConsent = resolve)))
+  await list.get('.consent button').trigger('click')
+  fetchMock.mockReturnValueOnce(new Promise(() => {}))
+  await list.get('.nextPage').trigger('click')
+  storeConsent({})
+  await flushPromises()
+  expect(readLastRequest().cursor).toBe('d1')
+  expect(list.text()).toContain(texts.deliveries.page(2))
 })

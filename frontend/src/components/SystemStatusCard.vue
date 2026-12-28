@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useSystemStatus } from '../composables/useSystemStatus'
 import { texts } from '../texts/tr'
+import AppIcon from './AppIcon.vue'
 
 const { systemStatus, checkSystemStatus } = useSystemStatus()
 </script>
@@ -9,6 +10,7 @@ const { systemStatus, checkSystemStatus } = useSystemStatus()
   <section class="statusCard" aria-labelledby="systemStatusTitle">
     <h2 id="systemStatusTitle">{{ texts.systemStatusTitle }}</h2>
     <p role="status" class="statusLine" :data-status="systemStatus">
+      <AppIcon v-if="systemStatus === 'ready'" name="check" />
       {{ texts.systemStatus[systemStatus] }}
     </p>
     <button type="button" :disabled="systemStatus === 'checking'" @click="checkSystemStatus">
@@ -21,32 +23,32 @@ const { systemStatus, checkSystemStatus } = useSystemStatus()
 .statusCard {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: 0.5rem 1.25rem;
   align-items: center;
-  padding-top: 1rem;
-  border-top: 1px solid var(--borderColor);
+  padding: 0.75rem var(--pagePadding);
+  border-top: 1px solid var(--ruleColor);
+  font-size: 0.9375rem;
 }
 
 h2 {
-  font-size: 1rem;
+  font-size: inherit;
+  letter-spacing: 0;
 }
 
-.statusLine::before {
-  display: inline-block;
-  width: 0.625rem;
-  height: 0.625rem;
-  margin-right: 0.5rem;
-  border-radius: 50%;
-  background: var(--neutralColor);
-  content: '';
+.statusLine {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
 }
 
-.statusLine[data-status='ready']::before {
-  background: var(--successColor);
+.statusLine[data-status='ready'] {
+  color: var(--successColor);
+  font-weight: 700;
 }
 
-.statusLine[data-status='databaseUnavailable']::before,
-.statusLine[data-status='unreachable']::before {
-  background: var(--dangerColor);
+.statusLine[data-status='databaseUnavailable'],
+.statusLine[data-status='unreachable'] {
+  color: var(--dangerColor);
+  font-weight: 700;
 }
 </style>

@@ -1,4 +1,14 @@
 const campaignParameter = 'campaign'
+const viewParameter = 'view'
+const sendingsView = 'sendings'
+
+export const startAddress = '/'
+export const sendingsAddress = `/?${viewParameter}=${sendingsView}`
+
+/** The list of the approved campaigns, without a form for a new one. */
+export function isSendingsAddress() {
+  return new URLSearchParams(window.location.search).get(viewParameter) === sendingsView
+}
 
 /** The open campaign is in the page address, so a page reload does not lose the draft. */
 export function readCampaignId() {

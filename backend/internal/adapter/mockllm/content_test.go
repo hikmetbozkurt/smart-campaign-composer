@@ -15,20 +15,20 @@ import (
 func TestStreamContentWritesValidTexts(t *testing.T) {
 	testCases := []struct{ brief, expectedSMS, expectedSubject string }{
 		{"Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder.",
-			"Merhaba {{first_name}}! Sepetindeki ürünler seni bekliyor. %30 indirim fırsatını kaçırma!", "{{first_name}}, %30 indirim seni bekliyor"},
+			"Merhaba {{first_name}},\n\nSepetindeki ürünler seni bekliyor. %30 indirim fırsatını kaçırma!\n\nGörüşmek üzere!", "{{first_name}}, %30 indirim seni bekliyor"},
 		{"Remind users in Istanbul who left items in their cart in the last 7 days but did not buy. Offer 20% off.",
-			"Hi {{first_name}}! The items in your cart are waiting for you. Do not miss your 20% discount!", "{{first_name}}, your 20% discount is waiting"},
+			"Hi {{first_name}},\n\nThe items in your cart are waiting for you. Do not miss your 20% discount!\n\nSee you soon!", "{{first_name}}, your 20% discount is waiting"},
 		{"Ankara'daki müşterilere 1.000 TL indirim kuponu",
-			"Merhaba {{first_name}}! Seni aramızda görmekten mutluyuz. 1.000 TL indirim fırsatını kaçırma!", "{{first_name}}, 1.000 TL indirim seni bekliyor"},
+			"Merhaba {{first_name}},\n\nSeni aramızda görmekten mutluyuz. 1.000 TL indirim fırsatını kaçırma!\n\nGörüşmek üzere!", "{{first_name}}, 1.000 TL indirim seni bekliyor"},
 		{"İzmir'deki müşterilere yüzde 15 indirim",
-			"Merhaba {{first_name}}! Seni aramızda görmekten mutluyuz. %15 indirim fırsatını kaçırma!", "{{first_name}}, %15 indirim seni bekliyor"},
+			"Merhaba {{first_name}},\n\nSeni aramızda görmekten mutluyuz. %15 indirim fırsatını kaçırma!\n\nGörüşmek üzere!", "{{first_name}}, %15 indirim seni bekliyor"},
 		{"Son 30 günde sepete ürün eklemeyen müşterilere %10 indirim",
-			"Merhaba {{first_name}}! Seni aramızda görmekten mutluyuz. %10 indirim fırsatını kaçırma!", "{{first_name}}, %10 indirim seni bekliyor"},
-		{"Customers who never added items to their cart in the last 30 days", "Hi {{first_name}}! We are happy to have you with us.",
+			"Merhaba {{first_name}},\n\nSeni aramızda görmekten mutluyuz. %10 indirim fırsatını kaçırma!\n\nGörüşmek üzere!", "{{first_name}}, %10 indirim seni bekliyor"},
+		{"Customers who never added items to their cart in the last 30 days", "Hi {{first_name}},\n\nWe are happy to have you with us.\n\nSee you soon!",
 			"{{first_name}}, we have a message for you"},
-		{"Son 30 günde sepete ürün ekleyenlere teşekkür et", "Merhaba {{first_name}}! Seni aramızda görmekten mutluyuz.",
+		{"Son 30 günde sepete ürün ekleyenlere teşekkür et", "Merhaba {{first_name}},\n\nSeni aramızda görmekten mutluyuz.\n\nGörüşmek üzere!",
 			"{{first_name}}, sana bir mesajımız var"},
-		{"Bütün müşterilere yeni yıl mesajı", "Merhaba {{first_name}}! Seni aramızda görmekten mutluyuz.", "{{first_name}}, sana bir mesajımız var"},
+		{"Bütün müşterilere yeni yıl mesajı", "Merhaba {{first_name}},\n\nSeni aramızda görmekten mutluyuz.\n\nGörüşmek üzere!", "{{first_name}}, sana bir mesajımız var"},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.brief, func(t *testing.T) {

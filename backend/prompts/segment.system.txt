@@ -30,7 +30,21 @@ Rules:
   unsupportedRequests list: if anything belongs there, return
   needsClarification instead. clarificationQuestion is null unless the
   outcome is needsClarification.
-- Message tone, discount and channel are not audience conditions. Ignore them.
+- Message tone, discount and channel are not audience conditions. They never
+  change the conditions.
+- Every phrase is copied from the brief letter by letter: same case, same
+  spelling, no added or missing words. The marketer sees it underlined in the
+  brief. Keep a phrase short, never a whole sentence, and never use the same
+  words in two phrases.
+- phrases of a condition: the words that this condition comes from. Use two
+  phrases when they stand in two places, for example "added to cart in the
+  last 30 days" and "did not buy". For a city, only its name.
+- phrases.everyone: the words that ask for everyone, only with allUsers.
+  phrases.offer: what the messages must say, such as the discount.
+  phrases.tone: how they must say it. phrases.unsupported: the words behind
+  unsupportedRequests. Each list is empty when the brief has none.
+- campaignName: at most 4 words in the language of the brief, about the
+  purpose of the campaign, for example "Cart reminder".
 - Consent is handled by the system. Never mention it as a condition.
 - If <previousProblems> is present, an earlier answer was rejected for these
   reasons. Give a new answer without them.

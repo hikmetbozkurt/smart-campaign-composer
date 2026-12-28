@@ -225,11 +225,12 @@ it('ignores a second action while one is running', async () => {
   expect(draft.activeTask.value).toBe('audience')
 })
 
-it('starts over with an empty page', async () => {
+it('changes the name', async () => {
   const draft = await openReadyCampaign()
-  draft.startNewCampaign()
-  expect(draft.campaign.value).toBeNull()
-  expect(readCampaignId()).toBeNull()
+  service.changeName.mockResolvedValue(buildReadyCampaign({ name: 'Bahar' }))
+  await draft.changeName('Bahar')
+  expect(service.changeName).toHaveBeenCalledWith(ready, 'Bahar')
+  expect(draft.campaign.value?.name).toBe('Bahar')
 })
 
 it('asks again when the answer to the approval is lost', async () => {

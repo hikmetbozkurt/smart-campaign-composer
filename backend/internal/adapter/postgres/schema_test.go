@@ -58,6 +58,7 @@ func TestSchemaRejectsInvalidRows(t *testing.T) {
 		{"approval without an email text", approveCampaign + `, email_body = NULL`, "campaigns_approved_content_is_complete"},
 		{"cancelling a campaign without a schedule", `UPDATE campaigns SET approved_at = now(), status = 'cancelled'`, "campaigns_only_scheduled_is_cancelled"},
 		{"campaign without a channel", `UPDATE campaigns SET channels = '{}'`, "campaigns_channels_check"},
+		{"campaign with a blank name", `UPDATE campaigns SET name = ' '`, "campaigns_name_check"},
 		{"unknown channel", `INSERT INTO channel_consents VALUES (1, 'fax', true)`, "channel_consents_channel_check"},
 		{
 			"purchase without an amount",

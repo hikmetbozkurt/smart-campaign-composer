@@ -51,10 +51,11 @@ func writeTexts(request composer.ContentRequest) content.Texts {
 		message += fmt.Sprintf(texts.offer, discount)
 		subject = fmt.Sprintf(texts.offerSubject, discount)
 	}
+	body := fmt.Sprintf(texts.messageFormat, message)
 	return content.Texts{
-		SMSBody:      fmt.Sprintf(texts.smsFormat, message),
+		SMSBody:      body,
 		EmailSubject: subject,
-		EmailBody:    fmt.Sprintf(texts.emailFormat, message),
+		EmailBody:    body,
 	}
 }
 

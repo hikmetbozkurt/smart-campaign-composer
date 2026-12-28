@@ -53,6 +53,8 @@ type Condition struct {
 	Values []string `json:"values,omitempty"`
 	Value  *float64 `json:"value,omitempty"`
 	Days   *int     `json:"days,omitempty"`
+	// Phrases are the words of the brief that the condition comes from. They do not change what it selects.
+	Phrases []string `json:"phrases,omitempty"`
 }
 
 type valueKind int
@@ -115,6 +117,7 @@ func validateCities(cities, knownCities []string) error {
 
 func (c Condition) clone() Condition {
 	c.Values = slices.Clone(c.Values)
+	c.Phrases = slices.Clone(c.Phrases)
 	if c.Value != nil {
 		c.Value = new(*c.Value)
 	}

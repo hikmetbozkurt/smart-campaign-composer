@@ -19,10 +19,7 @@ test('a consent withdrawn after the approval stops the waiting message', async (
   await campaignPage.filterDeliveries('queued')
   const consentChange = page.waitForResponse(/\/api\/users\/\d+\/consents\//)
   // The list has the order of the queue. The last row is far from its turn, so no request was made for it yet.
-  await campaignPage.deliveryRows
-    .last()
-    .getByRole('button', { name: texts.deliveries.withdraw })
-    .click()
+  await campaignPage.deliveryRows.last().getByRole('switch', { checked: true }).click()
   const [, userId, channel] = (await consentChange).url().match(/users\/(\d+)\/consents\/(\w+)/)!
 
   await campaignPage.waitUntilCompleted()

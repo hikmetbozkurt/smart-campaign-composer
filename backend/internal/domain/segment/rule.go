@@ -9,9 +9,15 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
-const maxConditions = 10
+const (
+	maxConditions = 10
+	// maxNameCharacters is also the limit of a name that the marketer writes.
+	maxNameCharacters = 80
+)
 
 var (
 	// ErrInvalidRule means that a rule breaks the closed list of conditions or their limits.
@@ -43,6 +49,19 @@ type ruleContent struct {
 	// UnsupportedRequests are the parts of the brief that no condition can express.
 	UnsupportedRequests   []string `json:"unsupportedRequests"`
 	ClarificationQuestion *string  `json:"clarificationQuestion"`
+	Phrases               Phrases  `json:"phrases"`
+	CampaignName          string   `json:"campaignName"`
+}
+
+// Phrases are the words of the brief that do not lead to a condition. The marketer sees them on the brief itself.
+type Phrases struct {
+	// Everyone is why the outcome is OutcomeAllUsers.
+	Everyone []string `json:"everyone"`
+	// Offer is what the messages must say, Tone is how they must say it.
+	Offer []string `json:"offer"`
+	Tone  []string `json:"tone"`
+	// Unsupported belongs to the unsupported requests.
+	Unsupported []string `json:"unsupported"`
 }
 
 // ParseRule reads untrusted JSON and gives every condition an id. It reports every invalid condition at once.
@@ -69,7 +88,37 @@ func ParseRule(ruleJSON []byte, knownCities []string) (Rule, error) {
 	for i := range content.Conditions {
 		content.Conditions[i].ID = fmt.Sprintf("c%d", i+1)
 	}
+	// A campaign works without a suggested name, so a bad one is not worth another request.
+	content.CampaignName, _ = ParseName(content.CampaignName)
 	return Rule{content: content}, nil
+}
+
+// ParseName returns the name of a campaign without surrounding spaces. It reports false for a name
+// that is empty, too long or not one line.
+func ParseName(text string) (string, bool) {
+	name := strings.TrimSpace(text)
+	if name == "" || utf8.RuneCountInString(name) > maxNameCharacters || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", false
+	}
+	return name, true
+}
+
+// KeepPhrasesOf returns the rule without the phrases that are not in the brief word for word.
+// The LLM can rephrase the brief, and a phrase that cannot be found cannot be shown.
+func (r Rule) KeepPhrasesOf(brief string) Rule {
+	keep := func(phrases []string) []string {
+		return slices.DeleteFunc(slices.Clone(phrases), func(phrase string) bool {
+			return strings.TrimSpace(phrase) == "" || !strings.Contains(brief, phrase)
+		})
+	}
+	kept := r.content
+	kept.Conditions = r.Conditions()
+	for i := range kept.Conditions {
+		kept.Conditions[i].Phrases = keep(kept.Conditions[i].Phrases)
+	}
+	kept.Phrases = Phrases{Everyone: keep(r.content.Phrases.Everyone), Offer: keep(r.content.Phrases.Offer),
+		Tone: keep(r.content.Phrases.Tone), Unsupported: keep(r.content.Phrases.Unsupported)}
+	return Rule{content: kept}
 }
 
 // RestoreRule reads the JSON of a Rule that was validated before it was stored.
@@ -88,6 +137,9 @@ func (r Rule) ChangeConditions(conditions []Condition, knownCities []string) (Ru
 	if len(conditions) == 0 {
 		return Rule{}, fmt.Errorf("%w: at least one condition must remain", ErrChangeNotAllowed)
 	}
+	changed := r.content
+	// The caller keeps its slice, so the rule needs its own copy.
+	changed.Conditions = Rule{content: ruleContent{Conditions: conditions}}.Conditions()
 	for i, condition := range conditions {
 		hasSameID := func(other Condition) bool { return other.ID == condition.ID }
 		current := slices.IndexFunc(r.content.Conditions, hasSameID)
@@ -97,14 +149,12 @@ func (r Rule) ChangeConditions(conditions []Condition, knownCities []string) (Ru
 		if slices.ContainsFunc(conditions[:i], hasSameID) {
 			return Rule{}, fmt.Errorf("%w: condition %q is given twice", ErrChangeNotAllowed, condition.ID)
 		}
+		// The brief stays the same, whatever the request says about it.
+		changed.Conditions[i].Phrases = r.content.Conditions[current].Phrases
 	}
-	changed := r.content
-	changed.Conditions = conditions
 	if err := changed.validate(knownCities); err != nil {
 		return Rule{}, fmt.Errorf("%w: %w", ErrInvalidRule, err)
 	}
-	// The caller keeps its slice, so the rule needs its own copy.
-	changed.Conditions = Rule{content: changed}.Conditions()
 	return Rule{content: changed}, nil
 }
 
@@ -137,8 +187,8 @@ func (c ruleContent) validate(knownCities []string) error {
 			problems = append(problems, fmt.Errorf("condition %d: %w", i+1, err))
 		}
 		isRepeated := slices.ContainsFunc(c.Conditions[:i], func(earlier Condition) bool {
-			// Two ids do not make the same condition different.
-			earlier.ID = condition.ID
+			// Two ids or phrases do not make the same condition different.
+			earlier.ID, earlier.Phrases = condition.ID, condition.Phrases
 			return reflect.DeepEqual(earlier, condition)
 		})
 		if isRepeated {
@@ -187,6 +237,18 @@ func (r Rule) UnsupportedRequests() []string {
 	return slices.Clone(r.content.UnsupportedRequests)
 }
 
+// Phrases returns the words of the brief that do not lead to a condition.
+func (r Rule) Phrases() Phrases {
+	phrases := r.content.Phrases
+	return Phrases{Everyone: slices.Clone(phrases.Everyone), Offer: slices.Clone(phrases.Offer),
+		Tone: slices.Clone(phrases.Tone), Unsupported: slices.Clone(phrases.Unsupported)}
+}
+
+// CampaignName is the name that the LLM suggests, empty when it gave no usable one.
+func (r Rule) CampaignName() string {
+	return r.content.CampaignName
+}
+
 // ClarificationQuestion returns the question to the marketer, empty unless the outcome is OutcomeNeedsClarification.
 func (r Rule) ClarificationQuestion() string {
 	if r.content.ClarificationQuestion == nil {
@@ -201,12 +263,12 @@ func (r Rule) MarshalJSON() ([]byte, error) {
 }
 
 // BuildComparisonKey is equal for two rules that select the same people by the same conditions.
-// The order of conditions and cities, the ids and the unsupported requests do not matter.
+// The order of conditions and cities, the ids, the phrases and the unsupported requests do not matter.
 func (r Rule) BuildComparisonKey() (string, error) {
 	conditions := r.Conditions()
 	keys := make([]string, len(conditions))
 	for i, condition := range conditions {
-		condition.ID = ""
+		condition.ID, condition.Phrases = "", nil
 		slices.Sort(condition.Values)
 		conditionJSON, err := json.Marshal(condition)
 		if err != nil {

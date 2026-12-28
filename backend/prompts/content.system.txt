@@ -14,7 +14,10 @@ Rules:
 - Character limits apply after variables are replaced. <variables> gives the
   longest value of each one; plan for that length.
 - smsBody: at most {smsLimit} characters. emailSubject: at most {subjectLimit}
-  characters. Aim clearly below both. Neither contains a line break.
+  characters and one line. Aim clearly below both.
+- smsBody and emailBody have the same three parts, with one empty line between
+  them: a greeting line, the message, a short goodbye. Line breaks count as
+  characters. When the SMS gets close to its limit, leave out its goodbye.
 - emailBody: plain text, no HTML or Markdown, at most {emailBodyLimit}
   characters.
 - If <previousProblems> is present, an earlier answer was rejected for these

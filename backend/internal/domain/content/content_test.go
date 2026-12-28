@@ -21,8 +21,8 @@ func newContent(t *testing.T, smsBody, emailSubject, emailBody string) Content {
 }
 
 func TestParseReadsValidContent(t *testing.T) {
-	parsed, err := Parse([]byte(`{"smsBody": "Selam {{first_name}} {{last_name}}", "emailSubject": "{{city}}", "emailBody": "a\nb"}`))
-	expected := Texts{SMSBody: "Selam {{first_name}} {{last_name}}", EmailSubject: "{{city}}", EmailBody: "a\nb"}
+	parsed, err := Parse([]byte(`{"smsBody": "Selam {{first_name}}\n{{last_name}}", "emailSubject": "{{city}}", "emailBody": "a\nb"}`))
+	expected := Texts{SMSBody: "Selam {{first_name}}\n{{last_name}}", EmailSubject: "{{city}}", EmailBody: "a\nb"}
 	if err != nil || parsed.Texts() != expected {
 		t.Errorf("Parse = %+v, %v", parsed.Texts(), err)
 	}
@@ -35,7 +35,6 @@ func TestParseRejects(t *testing.T) {
 		"unknown field":              `{"smsBody": "a", "emailSubject": "b", "emailBody": "c", "link": "d"}`,
 		"missing field":              `{"smsBody": "a", "emailSubject": "b"}`,
 		"blank text":                 `{"smsBody": " ", "emailSubject": "b", "emailBody": "c"}`,
-		"line break in SMS":          `{"smsBody": "a\nb", "emailSubject": "b", "emailBody": "c"}`,
 		"line break in subject":      `{"smsBody": "a", "emailSubject": "b\r\nBcc: x", "emailBody": "c"}`,
 		"unknown variable":           `{"smsBody": "{{phone}}", "emailSubject": "b", "emailBody": "c"}`,
 		"variable with spaces":       `{"smsBody": "{{ first_name }}", "emailSubject": "b", "emailBody": "c"}`,

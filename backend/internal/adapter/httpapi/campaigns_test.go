@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -19,15 +20,17 @@ import (
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/adapter/postgres"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/composer"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/seed"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/content"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/delivery"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/testdatabase"
 )
 
 const (
 	twoConditionsAnswer = `{"outcome": "segment", "conditions": [
-		{"field": "city", "operator": "in", "values": ["Ankara"]},
-		{"field": "registeredAt", "operator": "withinDays", "days": 30}],
-		"unsupportedRequests": ["Yaşa göre seçim"], "clarificationQuestion": null}`
+		{"field": "city", "operator": "in", "values": ["Ankara"], "phrases": ["Ankara"]},
+		{"field": "registeredAt", "operator": "withinDays", "days": 30, "phrases": ["not in the brief"]}],
+		"unsupportedRequests": ["Yaşa göre seçim"], "clarificationQuestion": null,
+		"phrases": {"everyone": [], "offer": [], "tone": [], "unsupported": []}, "campaignName": "Ankara duyurusu"}`
 	clarificationAnswer = `{"outcome": "needsClarification", "conditions": [],
 		"unsupportedRequests": [], "clarificationQuestion": "Hangi şehir?"}`
 	brokenAnswer = `{"outcome": `
@@ -145,15 +148,16 @@ func TestCampaignFromBriefToRefreshedAudience(t *testing.T) {
 		rule.Description != "Şehir: Ankara. Son 30 günde kayıt oldu." || len(rule.UnsupportedRequests) != 1 {
 		t.Errorf("segment = %+v", rule)
 	}
-	expectedAudience := audienceResponse{Matched: 1, SMS: 1, Email: 1, CalculatedAt: now}
-	if generated.Audience == nil || *generated.Audience != expectedAudience {
+	ankaraGroup := content.LengthGroup{FirstName: 1, LastName: 1, City: 6, SMS: 1, Email: 1}
+	expectedAudience := audienceResponse{Matched: 1, SMS: 1, Email: 1, CalculatedAt: now, LengthGroups: []content.LengthGroup{ankaraGroup}}
+	if generated.Audience == nil || !reflect.DeepEqual(*generated.Audience, expectedAudience) {
 		t.Errorf("audience = %+v, want %+v", generated.Audience, expectedAudience)
 	}
 
 	changed := api.expectCampaign(t, http.MethodPatch, path+"/segment",
 		`{"version": 2, "conditions": [{"id": "c1", "field": "city", "operator": "in", "values": ["Ankara", "İzmir"]}]}`)
 	expectedAudience.Matched = 2
-	if changed.Version != 3 || changed.Segment.Description != "Şehir: Ankara, İzmir." || *changed.Audience != expectedAudience {
+	if changed.Version != 3 || changed.Segment.Description != "Şehir: Ankara, İzmir." || !reflect.DeepEqual(*changed.Audience, expectedAudience) {
 		t.Errorf("changed campaign = %+v, segment %+v, audience %+v", changed, changed.Segment, changed.Audience)
 	}
 
@@ -162,8 +166,8 @@ func TestCampaignFromBriefToRefreshedAudience(t *testing.T) {
 	}
 	api.model.err = composer.ErrModelUnavailable // Refreshing must not need the LLM.
 	refreshed := api.expectCampaign(t, http.MethodPost, path+"/audience", `{"version": 3}`)
-	expectedAudience.SMS = 0
-	if refreshed.Version != 4 || *refreshed.Audience != expectedAudience || refreshed.Segment.Conditions[0].ID != "c1" {
+	expectedAudience.SMS, expectedAudience.LengthGroups[0].SMS = 0, 0
+	if refreshed.Version != 4 || !reflect.DeepEqual(*refreshed.Audience, expectedAudience) || refreshed.Segment.Conditions[0].ID != "c1" {
 		t.Errorf("refreshed campaign = %+v, audience %+v", refreshed, refreshed.Audience)
 	}
 
@@ -174,6 +178,39 @@ func TestCampaignFromBriefToRefreshedAudience(t *testing.T) {
 	var savedCount int
 	if err := api.pool.QueryRow(t.Context(), "SELECT count(*) FROM campaign_audience").Scan(&savedCount); err != nil || savedCount != 0 {
 		t.Errorf("saved people after a new brief = %d, %v", savedCount, err)
+	}
+}
+
+func TestCampaignNameAndPhrases(t *testing.T) {
+	api := newCampaignAPI(t)
+	path := api.createCampaign(t)
+	if created := api.expectCampaign(t, http.MethodGet, path, ""); created.Name != nil {
+		t.Errorf("name of a new campaign = %q, want null", *created.Name)
+	}
+	generated := api.expectCampaign(t, http.MethodPost, path+"/segment", `{"version": 1}`)
+	if generated.Name == nil || *generated.Name != "Ankara duyurusu" {
+		t.Errorf("name = %v, want the one from the LLM", generated.Name)
+	}
+	if conditions := generated.Segment.Conditions; !slices.Equal(conditions[0].Phrases, []string{"Ankara"}) || len(conditions[1].Phrases) != 0 {
+		t.Errorf("conditions = %+v, want only phrases of the brief", conditions)
+	}
+
+	renamed := api.expectCampaign(t, http.MethodPut, path+"/name", `{"version": 2, "name": " Bahar "}`)
+	if renamed.Version != 3 || *renamed.Name != "Bahar" || renamed.Audience == nil {
+		t.Errorf("renamed campaign = %+v", renamed)
+	}
+	if again := api.expectCampaign(t, http.MethodPost, path+"/segment", `{"version": 3}`); *again.Name != "Bahar" {
+		t.Errorf("name after a new segment = %q, want the one of the marketer", *again.Name)
+	}
+	api.expectError(t, http.MethodPut, path+"/name", `{"version": 4, "name": " "}`, http.StatusUnprocessableEntity, "nameInvalid")
+	api.expectError(t, http.MethodPut, path+"/name", `{"version": 3, "name": "a"}`, http.StatusConflict, "versionConflict")
+
+	var summaries []campaignSummary
+	if err := json.Unmarshal(api.request(http.MethodGet, "/api/campaigns", "").Body.Bytes(), &summaries); err != nil || *summaries[0].Name != "Bahar" {
+		t.Errorf("list = %+v, %v", summaries, err)
+	}
+	if rewritten := api.expectCampaign(t, http.MethodPut, path+"/brief", `{"version": 4, "brief": "İzmir"}`); rewritten.Name != nil {
+		t.Errorf("name after a new brief = %q, want null", *rewritten.Name)
 	}
 }
 

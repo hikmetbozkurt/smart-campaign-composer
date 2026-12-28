@@ -42,6 +42,10 @@ export function changeBrief({ id, version }: Campaign, brief: string) {
   return requestJson<Campaign>('PUT', `${buildCampaignPath(id)}/brief`, { version, brief })
 }
 
+export function changeName({ id, version }: Campaign, name: string) {
+  return requestJson<Campaign>('PUT', `${buildCampaignPath(id)}/name`, { version, name })
+}
+
 export function generateSegment({ id, version }: Campaign) {
   const path = `${buildCampaignPath(id)}/segment`
   return requestJson<Campaign>('POST', path, { version }, segmentTimeoutMs)

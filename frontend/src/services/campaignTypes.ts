@@ -12,6 +12,16 @@ export interface Condition {
   values?: string[]
   value?: number
   days?: number
+  /** The words of the brief that the condition comes from. */
+  phrases?: string[]
+}
+
+/** The words of the brief that do not lead to a condition. */
+export interface BriefPhrases {
+  everyone: string[]
+  offer: string[]
+  tone: string[]
+  unsupported: string[]
 }
 
 export interface Segment {
@@ -20,6 +30,7 @@ export interface Segment {
   description: string
   unsupportedRequests: string[]
   clarificationQuestion: string | null
+  phrases: BriefPhrases
 }
 
 export interface Audience {
@@ -29,6 +40,15 @@ export interface Audience {
   calculatedAt: string
   /** Null for a draft. */
   removedAtApproval: number | null
+  /** Null after the approval. */
+  lengthGroups: LengthGroup[] | null
+}
+
+/** People whose names and cities have the same numbers of characters, counted for each channel. */
+export interface LengthGroup extends Record<Channel, number> {
+  firstName: number
+  lastName: number
+  city: number
 }
 
 export interface ContentTexts {
@@ -75,6 +95,8 @@ export type CampaignStatus = 'draft' | 'scheduled' | 'sending' | 'completed' | '
 
 export interface CampaignSummary {
   id: string
+  /** Null until the brief has an audience. */
+  name: string | null
   status: CampaignStatus
   brief: string
   createdAt: string
@@ -82,6 +104,8 @@ export interface CampaignSummary {
 
 export interface Campaign {
   id: string
+  /** Null until the brief has an audience. */
+  name: string | null
   version: number
   status: CampaignStatus
   brief: string

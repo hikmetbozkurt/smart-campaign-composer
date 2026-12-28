@@ -31,6 +31,7 @@ func (h *CampaignHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/campaigns", h.createCampaign)
 	mux.HandleFunc("GET /api/campaigns", h.listCampaigns)
 	mux.HandleFunc("GET /api/campaigns/{id}", h.findCampaign)
+	mux.HandleFunc("PUT /api/campaigns/{id}/name", h.changeName)
 	mux.HandleFunc("PUT /api/campaigns/{id}/brief", h.changeBrief)
 	mux.HandleFunc("POST /api/campaigns/{id}/segment", h.generateSegment)
 	mux.HandleFunc("PATCH /api/campaigns/{id}/segment", h.changeSegment)
@@ -48,6 +49,11 @@ type createRequest struct {
 
 type versionRequest struct {
 	Version int `json:"version"`
+}
+
+type nameRequest struct {
+	versionRequest
+	Name string `json:"name"`
 }
 
 type briefRequest struct {
@@ -80,6 +86,7 @@ func (v versionRequest) isVersionGiven() bool { return v.Version > 0 }
 
 type campaignSummary struct {
 	ID        string          `json:"id"`
+	Name      *string         `json:"name"`
 	Status    campaign.Status `json:"status"`
 	Brief     string          `json:"brief"`
 	CreatedAt time.Time       `json:"createdAt"`
@@ -87,6 +94,7 @@ type campaignSummary struct {
 
 type campaignResponse struct {
 	ID               string                     `json:"id"`
+	Name             *string                    `json:"name"`
 	Version          int                        `json:"version"`
 	Status           campaign.Status            `json:"status"`
 	Brief            string                     `json:"brief"`
@@ -107,6 +115,7 @@ type segmentResponse struct {
 	Description           string              `json:"description"`
 	UnsupportedRequests   []string            `json:"unsupportedRequests"`
 	ClarificationQuestion *string             `json:"clarificationQuestion"`
+	Phrases               segment.Phrases     `json:"phrases"`
 }
 
 type audienceResponse struct {
@@ -116,6 +125,8 @@ type audienceResponse struct {
 	CalculatedAt time.Time `json:"calculatedAt"`
 	// RemovedAtApproval is null for a draft.
 	RemovedAtApproval *int `json:"removedAtApproval"`
+	// LengthGroups let the page count characters while the marketer types. Null after the approval.
+	LengthGroups []content.LengthGroup `json:"lengthGroups"`
 }
 
 // previewResponse has no text for a channel that is closed or that the person gave no consent for.
@@ -165,7 +176,7 @@ func (h *CampaignHandler) listCampaigns(w http.ResponseWriter, r *http.Request) 
 	}
 	response := make([]campaignSummary, len(summaries))
 	for i, summary := range summaries {
-		response[i] = campaignSummary{ID: summary.ID, Status: summary.Status, Brief: summary.Brief, CreatedAt: summary.CreatedAt.UTC()}
+		response[i] = campaignSummary{ID: summary.ID, Name: summary.Name, Status: summary.Status, Brief: summary.Brief, CreatedAt: summary.CreatedAt.UTC()}
 	}
 	writeJSON(w, h.logger, http.StatusOK, response)
 }
@@ -178,6 +189,17 @@ func (h *CampaignHandler) findCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	found, err := h.service.FindCampaign(r.Context(), campaignID)
 	h.writeCampaign(w, r, http.StatusOK, found, err)
+}
+
+func (h *CampaignHandler) changeName(w http.ResponseWriter, r *http.Request) {
+	var request nameRequest
+	campaignID, err := readChange(w, r, &request)
+	if err != nil {
+		writeError(w, r, h.logger, err)
+		return
+	}
+	changed, err := h.service.ChangeName(r.Context(), campaignID, request.Version, request.Name)
+	h.writeCampaign(w, r, http.StatusOK, changed, err)
 }
 
 func (h *CampaignHandler) changeBrief(w http.ResponseWriter, r *http.Request) {
@@ -334,7 +356,7 @@ func (h *CampaignHandler) writeCampaign(w http.ResponseWriter, r *http.Request, 
 
 func newCampaignResponse(stored campaign.Campaign) campaignResponse {
 	response := campaignResponse{
-		ID: stored.ID, Version: stored.Version, Status: stored.Status, Brief: stored.Brief,
+		ID: stored.ID, Name: stored.Name, Version: stored.Version, Status: stored.Status, Brief: stored.Brief,
 		LimitReport: stored.CheckLimits(), ApprovalBlockers: stored.FindApprovalBlockers(), Warnings: stored.FindWarnings(),
 		Channels: stored.Channels, CreatedAt: stored.CreatedAt.UTC(),
 	}
@@ -342,12 +364,17 @@ func newCampaignResponse(stored campaign.Campaign) campaignResponse {
 		response.ApprovedAt = new(stored.ApprovedAt.UTC())
 	}
 	if rule := stored.Segment; rule != nil {
+		phrases := rule.Phrases()
 		response.Segment = &segmentResponse{
 			Outcome:    rule.Outcome(),
 			Conditions: rule.Conditions(),
 			// append keeps an empty list as [] instead of null.
 			UnsupportedRequests: append([]string{}, rule.UnsupportedRequests()...),
 			Description:         rule.Describe(),
+			Phrases: segment.Phrases{
+				Everyone: append([]string{}, phrases.Everyone...), Offer: append([]string{}, phrases.Offer...),
+				Tone: append([]string{}, phrases.Tone...), Unsupported: append([]string{}, phrases.Unsupported...),
+			},
 		}
 		if question := rule.ClarificationQuestion(); question != "" {
 			response.Segment.ClarificationQuestion = &question
@@ -357,6 +384,9 @@ func newCampaignResponse(stored campaign.Campaign) campaignResponse {
 		response.Audience = &audienceResponse{
 			Matched: audience.Matched, SMS: audience.SMS, Email: audience.Email, CalculatedAt: audience.CalculatedAt.UTC(),
 			RemovedAtApproval: audience.RemovedAtApproval,
+		}
+		if stored.Status == campaign.StatusDraft {
+			response.Audience.LengthGroups = content.GroupByLength(stored.Recipients)
 		}
 	}
 	if stored.Content != nil {

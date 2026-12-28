@@ -2,6 +2,8 @@ package mockllm
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/application/composer"
@@ -107,5 +109,43 @@ func TestProposeSegmentReportsUnsupportedRequests(t *testing.T) {
 	requests := rule.UnsupportedRequests()
 	if rule.Describe() != "Şehir: İstanbul." || len(requests) != 2 || requests[0] != unsupportedGender || requests[1] != unsupportedAge {
 		t.Errorf("rule = %q, unsupported = %q", rule.Describe(), requests)
+	}
+}
+
+func TestProposeSegmentQuotesTheBrief(t *testing.T) {
+	testCases := []struct {
+		brief, expectedName string
+		// expected has the phrases of every condition, then everyone, offer, tone and unsupported.
+		expected []string
+	}{
+		{"Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder. Samimi ama kısa olsun.",
+			nameAbandonedCart, []string{"İstanbul", "Son 30 günde sepetine ürün ekleyip", "alışveriş yapmayan", "%30 indirim", "Samimi ama kısa"}},
+		{"Remind users in Istanbul who added items to their cart in the last 30 days but did not buy. Offer 30% off. Keep it friendly and short.",
+			nameAbandonedCart, []string{"Istanbul", "added items to their cart", "last 30 days", "not buy", "30% off", "friendly and short"}},
+		{"İstanbul dışındaki, son 3 ayda alışveriş yapmayan müşterilere 100 TL indirimi duyur",
+			nameNoPurchase, []string{"İstanbul dışındaki", "son 3 ayda alışveriş yapmayan", "100 TL indirimi"}},
+		{"Hiç satın almamış İzmir'deki kişiler", nameFirstPurchase, []string{"İzmir", "Hiç satın almamış"}},
+		{"Son 60 günde sipariş verenler", namePurchase, []string{"Son 60 günde sipariş verenler"}},
+		{"İstanbul'daki 25 yaş üstü kadın kullanıcılara", nameCity, []string{"İstanbul", "25 yaş üstü", "kadın"}},
+		{"Bütün müşterilerimize kısa bir yeni yıl kutlaması gönder", nameEveryone, []string{"Bütün müşterilerimize", "kısa"}},
+	}
+	for _, testCase := range testCases {
+		t.Run(testCase.brief, func(t *testing.T) {
+			rule := proposeRule(t, testCase.brief)
+			var phrases []string
+			for _, condition := range rule.Conditions() {
+				phrases = append(phrases, condition.Phrases...)
+			}
+			others := rule.Phrases()
+			phrases = slices.Concat(phrases, others.Everyone, others.Offer, others.Tone, others.Unsupported)
+			if !slices.Equal(phrases, testCase.expected) || rule.CampaignName() != testCase.expectedName {
+				t.Errorf("name %q, phrases %q", rule.CampaignName(), phrases)
+			}
+			for _, phrase := range phrases {
+				if !strings.Contains(testCase.brief, phrase) {
+					t.Errorf("%q is not in the brief", phrase)
+				}
+			}
+		})
 	}
 }

@@ -12,9 +12,12 @@ it('shows every count of the open channels', () => {
   expect(dashboard.findAll('article')).toHaveLength(1)
   const counts = dashboard.findAll('dd').map((count) => count.text())
   expect(counts).toEqual(['410', '420', '2', '6', '1'])
-  expect(dashboard.text()).toContain(texts.tracking.finished('429', '839'))
+  expect(dashboard.text()).toContain(`429 ${texts.tracking.total('839')}`)
   expect(dashboard.get('.pace').text()).toBe(texts.tracking.rate('88'))
-  expect(dashboard.get('progress').attributes()).toMatchObject({ value: '429', max: '839' })
+  expect(dashboard.get('[role="progressbar"]').attributes()).toMatchObject({
+    'aria-valuenow': '429',
+    'aria-valuemax': '839',
+  })
 })
 
 it('shows a pause instead of the rate, and neither at the end', async () => {

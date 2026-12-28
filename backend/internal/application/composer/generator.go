@@ -86,7 +86,7 @@ func (g *SegmentGenerator) Generate(ctx context.Context, request SegmentRequest,
 		// The rules may have become stricter since the answer was saved.
 		if rule, err := segment.ParseRule(known, request.Cities); err == nil {
 			g.logger.InfoContext(ctx, "saved llm answer is used", "call", "segment")
-			return rule, nil
+			return rule.KeepPhrasesOf(request.Brief), nil
 		}
 	}
 	for attempt := 1; attempt <= g.limits.MaxAttempts; attempt++ {
@@ -100,7 +100,7 @@ func (g *SegmentGenerator) Generate(ctx context.Context, request SegmentRequest,
 		}
 		if err == nil {
 			g.answers.save(ctx, answerKey, answer)
-			return rule, nil
+			return rule.KeepPhrasesOf(request.Brief), nil
 		}
 		// The problem can quote the answer, and generated text does not belong in the log.
 		g.recorder.RecordInvalidAnswer("segment")

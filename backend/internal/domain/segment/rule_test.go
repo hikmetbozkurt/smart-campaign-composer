@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -183,5 +184,68 @@ func TestChangeConditions(t *testing.T) {
 				t.Errorf("the original rule changed to %q", rule.Describe())
 			}
 		})
+	}
+}
+
+const phrasesRule = `{"outcome": "segment", "conditions": [
+	{"field": "city", "operator": "in", "values": ["Ankara"], "phrases": ["Ankara", "ankaralı", " "]}],
+	"unsupportedRequests": [], "clarificationQuestion": null, "campaignName": " Bahar indirimi ",
+	"phrases": {"everyone": [], "offer": ["%30 indirim"], "tone": ["samimi", "Kısa"], "unsupported": []}}`
+
+func TestKeepPhrasesOfDropsWhatIsNotInTheBrief(t *testing.T) {
+	parsed, err := ParseRule([]byte(phrasesRule), knownCities)
+	if err != nil {
+		t.Fatalf("ParseRule: %v", err)
+	}
+	rule := parsed.KeepPhrasesOf("Ankara'ya %30 indirim duyur. Kısa olsun.")
+	if phrases := rule.Conditions()[0].Phrases; !slices.Equal(phrases, []string{"Ankara"}) {
+		t.Errorf("phrases of the condition = %q", phrases)
+	}
+	if phrases := rule.Phrases(); !slices.Equal(phrases.Offer, []string{"%30 indirim"}) || !slices.Equal(phrases.Tone, []string{"Kısa"}) {
+		t.Errorf("phrases = %+v", phrases)
+	}
+	if len(parsed.Conditions()[0].Phrases) != 3 {
+		t.Error("the original rule has changed")
+	}
+}
+
+func TestPhrasesDoNotChangeTheCondition(t *testing.T) {
+	const sameCondition = `{"id": "c1", "field": "city", "operator": "in", "values": ["Ankara"], "phrases": ["other words"]}`
+	rule, err := ParseRule([]byte(phrasesRule), knownCities)
+	if err != nil {
+		t.Fatalf("ParseRule: %v", err)
+	}
+	var conditions []Condition
+	if err := json.Unmarshal([]byte("["+sameCondition+"]"), &conditions); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	changed, err := rule.ChangeConditions(conditions, knownCities)
+	if err != nil || !slices.Equal(changed.Conditions()[0].Phrases, rule.Conditions()[0].Phrases) || changed.CampaignName() != "Bahar indirimi" {
+		t.Errorf("changed rule = %+v, %v", changed, err)
+	}
+	withoutPhrases, err := ParseRule([]byte(segmentOf(`{"field": "city", "operator": "in", "values": ["Ankara"]}`)), knownCities)
+	if err != nil {
+		t.Fatalf("ParseRule: %v", err)
+	}
+	key, _ := rule.BuildComparisonKey()
+	if otherKey, _ := withoutPhrases.BuildComparisonKey(); key != otherKey {
+		t.Errorf("keys differ: %s and %s", key, otherKey)
+	}
+	_, err = ParseRule([]byte(segmentOf(
+		`{"field": "city", "operator": "in", "values": ["Ankara"], "phrases": ["a"]}`,
+		`{"field": "city", "operator": "in", "values": ["Ankara"], "phrases": ["b"]}`)), knownCities)
+	if !errors.Is(err, ErrInvalidRule) {
+		t.Errorf("repeated condition with other phrases: error = %v", err)
+	}
+}
+
+func TestParseName(t *testing.T) {
+	longest := strings.Repeat("ş", maxNameCharacters)
+	for text, expected := range map[string]string{
+		"  Sepet hatırlatması ": "Sepet hatırlatması", longest: longest, longest + "a": "", " ": "", "two\nlines": "", "a\x00": "",
+	} {
+		if name, isValid := ParseName(text); name != expected || isValid != (expected != "") {
+			t.Errorf("ParseName(%q) = %q, %t", text, name, isValid)
+		}
 	}
 }

@@ -18,19 +18,25 @@ it('is ready only without blockers and unsaved changes', async () => {
       isBusy: false,
       isApproving: false,
       hasUnsavedBrief: false,
-      hasUnsavedChanges: false,
+      hasUnsavedConditions: false,
+      hasUnsavedTexts: false,
+      messageFormId: 'form',
     },
   })
   expect(status.text()).toContain(texts.approval.ready)
 
   expect(status.get('.primaryButton').attributes('disabled')).toBeUndefined()
 
-  await status.setProps({ hasUnsavedChanges: true })
+  await status.setProps({ hasUnsavedTexts: true })
   expect(status.get('.primaryButton').attributes('disabled')).toBeDefined()
   expect(status.text()).not.toContain(texts.approval.ready)
   expect(status.text()).toContain(texts.approval.unsaved)
+  expect(status.findAll('[form="form"]').map((button) => button.attributes('type'))).toEqual([
+    'reset',
+    'submit',
+  ])
 
-  await status.setProps({ blockers: ['limitExceeded'], hasUnsavedChanges: false })
+  await status.setProps({ blockers: ['limitExceeded'], hasUnsavedTexts: false })
   expect(status.text()).toContain(texts.approval.blockers.limitExceeded)
 })
 
@@ -47,7 +53,9 @@ it('shows warnings without blocking', () => {
       isBusy: false,
       isApproving: false,
       hasUnsavedBrief: false,
-      hasUnsavedChanges: false,
+      hasUnsavedConditions: false,
+      hasUnsavedTexts: false,
+      messageFormId: 'form',
     },
   })
   expect(status.text()).toContain(texts.approval.ready)
@@ -66,12 +74,16 @@ it('approves only after the second question', async () => {
       isBusy: false,
       isApproving: false,
       hasUnsavedBrief: false,
-      hasUnsavedChanges: false,
+      hasUnsavedConditions: false,
+      hasUnsavedTexts: false,
+      messageFormId: 'form',
     },
   })
   await status.get('.primaryButton').trigger('click')
   const [cancel, confirm] = status.findAll('dialog button')
-  expect(status.get('dialog [data-channel="email"]').text()).toContain(texts.approval.channelClosed)
+  expect(status.get('dialog h2').text()).toBe(
+    texts.approval.dialogTitle([texts.approval.messageCount.sms('850')]),
+  )
 
   await cancel.trigger('click')
   expect(status.get('dialog').attributes('open')).toBeUndefined()

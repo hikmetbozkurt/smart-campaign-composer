@@ -1,7 +1,7 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["outcome", "conditions", "unsupportedRequests", "clarificationQuestion"],
+  "required": ["outcome", "conditions", "unsupportedRequests", "clarificationQuestion", "phrases", "campaignName"],
   "properties": {
     "outcome": { "type": "string", "enum": ["segment", "allUsers", "needsClarification"] },
     "conditions": {
@@ -11,7 +11,7 @@
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["field", "operator", "values"],
+            "required": ["field", "operator", "values", "phrases"],
             "properties": {
               "field": { "type": "string", "const": "city" },
               "operator": { "type": "string", "enum": ["in", "notIn"] },
@@ -19,54 +19,71 @@
                 "type": "array",
                 "minItems": 1,
                 "items": { "type": "string", "enum": ["{cities}"] }
-              }
+              },
+              "phrases": { "type": "array", "items": { "type": "string" } }
             }
           },
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["event", "operator", "days"],
+            "required": ["event", "operator", "days", "phrases"],
             "properties": {
               "event": { "type": "string", "enum": ["cartAdded", "purchase"] },
               "operator": { "type": "string", "enum": ["withinDays", "notWithinDays"] },
-              "days": { "type": "integer" }
+              "days": { "type": "integer" },
+              "phrases": { "type": "array", "items": { "type": "string" } }
             }
           },
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["event", "operator", "subsequentEvent", "days"],
+            "required": ["event", "operator", "subsequentEvent", "days", "phrases"],
             "properties": {
               "event": { "type": "string", "const": "cartAdded" },
               "operator": { "type": "string", "const": "latestWithoutSubsequentEvent" },
               "subsequentEvent": { "type": "string", "const": "purchase" },
-              "days": { "type": "integer" }
+              "days": { "type": "integer" },
+              "phrases": { "type": "array", "items": { "type": "string" } }
             }
           },
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["field", "operator", "value"],
+            "required": ["field", "operator", "value", "phrases"],
             "properties": {
               "field": { "type": "string", "enum": ["purchaseCount", "totalSpent"] },
               "operator": { "type": "string", "enum": ["atLeast", "atMost"] },
-              "value": { "type": "number" }
+              "value": { "type": "number" },
+              "phrases": { "type": "array", "items": { "type": "string" } }
             }
           },
           {
             "type": "object",
             "additionalProperties": false,
-            "required": ["field", "operator", "days"],
+            "required": ["field", "operator", "days", "phrases"],
             "properties": {
               "field": { "type": "string", "const": "registeredAt" },
               "operator": { "type": "string", "enum": ["withinDays", "notWithinDays"] },
-              "days": { "type": "integer" }
+              "days": { "type": "integer" },
+              "phrases": { "type": "array", "items": { "type": "string" } }
             }
           }
         ]
       }
     },
     "unsupportedRequests": { "type": "array", "items": { "type": "string" } },
-    "clarificationQuestion": { "type": ["string", "null"] }
+    "clarificationQuestion": { "type": ["string", "null"] },
+    "phrases": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["everyone", "offer", "tone", "unsupported"],
+      "properties": {
+        "everyone": { "type": "array", "items": { "type": "string" } },
+        "offer": { "type": "array", "items": { "type": "string" } },
+        "tone": { "type": "array", "items": { "type": "string" } },
+        "unsupported": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "campaignName": { "type": "string" }
   }
 }

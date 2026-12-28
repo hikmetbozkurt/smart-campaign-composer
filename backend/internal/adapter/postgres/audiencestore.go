@@ -23,7 +23,7 @@ func NewAudienceStore(pool *pgxpool.Pool, similarPeriod time.Duration) *Audience
 }
 
 // SaveSegment stores the rule of a draft together with the people it selects at now.
-// A rule that needs clarification is stored without an audience. See changeDraft for version and result.
+// A rule that needs clarification is stored without an audience and gives no name. See changeDraft for version and result.
 func (s *AudienceStore) SaveSegment(ctx context.Context, campaignID string, version int, rule segment.Rule, now time.Time) (campaign.Campaign, error) {
 	saved, err := s.changeDraft(ctx, campaignID, version, func(tx pgx.Tx, _ []byte) error {
 		if rule.Outcome() == segment.OutcomeNeedsClarification {
@@ -117,8 +117,9 @@ func replaceAudience(ctx context.Context, tx pgx.Tx, campaignID string, rule seg
 
 	_, err = tx.Exec(ctx, `
 		UPDATE campaigns
-		SET segment = $2, audience_matched_count = $3, audience_calculated_at = $4, version = version + 1
-		WHERE id = $1`, campaignID, rule, matchedCount, now)
+		SET segment = $2, audience_matched_count = $3, audience_calculated_at = $4,
+		    name = coalesce(name, nullif($5, '')), version = version + 1
+		WHERE id = $1`, campaignID, rule, matchedCount, now, rule.CampaignName())
 	if err != nil {
 		return fmt.Errorf("update campaign: %w", err)
 	}

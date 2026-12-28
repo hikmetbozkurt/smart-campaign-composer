@@ -19,16 +19,17 @@ const label = computed(() => {
 </template>
 
 <style scoped>
-.llmBadge {
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--borderColor);
-  border-radius: 1rem;
-  font-size: 0.875rem;
+.llmBadge::before {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.625rem;
+  border-radius: 50%;
+  background: var(--ruleColor);
+  content: '';
 }
 
-.llmBadge[data-mode='mock'] {
-  border-color: var(--warningColor);
-  background: var(--warningTintColor);
-  color: var(--warningColor);
+.llmBadge[data-mode]::before {
+  background: var(--accentColor);
 }
 </style>

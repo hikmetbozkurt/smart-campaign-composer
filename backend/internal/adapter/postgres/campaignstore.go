@@ -43,7 +43,7 @@ func (s *CampaignStore) Create(ctx context.Context, brief string) (campaign.Camp
 
 // List returns every campaign, the newest first.
 func (s *CampaignStore) List(ctx context.Context) ([]campaign.Summary, error) {
-	rows, _ := s.pool.Query(ctx, "SELECT c.id::text, "+statusExpression+", c.brief, c.created_at FROM campaigns c ORDER BY c.created_at DESC, c.id DESC")
+	rows, _ := s.pool.Query(ctx, "SELECT c.id::text, c.name, "+statusExpression+", c.brief, c.created_at FROM campaigns c ORDER BY c.created_at DESC, c.id DESC")
 	summaries, err := pgx.CollectRows(rows, pgx.RowToStructByPos[campaign.Summary])
 	if err != nil {
 		return nil, fmt.Errorf("list campaigns: %w", err)
@@ -75,13 +75,25 @@ func (s *CampaignStore) ChangeBrief(ctx context.Context, campaignID string, vers
 		}
 		_, err := tx.Exec(ctx, `
 			UPDATE campaigns
-			SET brief = $2, segment = NULL, audience_matched_count = NULL, audience_calculated_at = NULL,
+			SET brief = $2, name = NULL, segment = NULL, audience_matched_count = NULL, audience_calculated_at = NULL,
 			    sms_body = NULL, email_subject = NULL, email_body = NULL, version = version + 1
 			WHERE id = $1`, campaignID, brief)
 		return err
 	})
 	if err != nil {
 		return campaign.Campaign{}, fmt.Errorf("change brief: %w", err)
+	}
+	return changed, nil
+}
+
+// ChangeName replaces the name of a draft. See changeDraft for version and result.
+func (s *CampaignStore) ChangeName(ctx context.Context, campaignID string, version int, name string) (campaign.Campaign, error) {
+	changed, err := s.changeDraft(ctx, campaignID, version, func(tx pgx.Tx, _ []byte) error {
+		_, err := tx.Exec(ctx, "UPDATE campaigns SET name = $2, version = version + 1 WHERE id = $1", campaignID, name)
+		return err
+	})
+	if err != nil {
+		return campaign.Campaign{}, fmt.Errorf("change name: %w", err)
 	}
 	return changed, nil
 }

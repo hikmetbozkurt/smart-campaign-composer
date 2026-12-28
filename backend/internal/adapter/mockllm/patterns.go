@@ -55,6 +55,15 @@ var (
 	percentDiscountPattern = regexp.MustCompile(`%\s*(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s*(?:%|percent\b)|\byuzde\s+(\d+)`)
 	amountDiscountPattern  = regexp.MustCompile(`(\d+(?:[.,]\d+)*)\s*(?:tl|lira)\w*\s+(?:degerinde\s+)?(?:indirim|kupon)`)
 
+	// The phrases of the brief that shape the messages, and the ones that no condition can express.
+	offerPattern = regexp.MustCompile(
+		`(?:%\s*\d+(?:[.,]\d+)?|\byuzde\s+\d+|\b\d+(?:[.,]\d+)*\s*(?:%|percent\b))(?:\s+` + discountNoun + `)?` +
+			`|\b\d+(?:[.,]\d+)*\s*(?:tl|lira)\w*\s+` + discountNoun)
+	tonePattern = regexp.MustCompile(
+		`\b` + toneWord + `(?:(?:\s*,\s*|\s+(?:ama|ve|but|and)\s+)` + toneWord + `)*`)
+	unsupportedPhrasePattern = regexp.MustCompile(
+		`\b(?:kadin|erkek)\w*|\b(?:women|men|female|male)\b|\d+(?:\s*-\s*\d+)?\s*(?:yas\w*|years?\s+old\b)(?:\s+(?:ustu|alti)\b)?`)
+
 	channelChoicePattern = regexp.MustCompile(
 		`\b(?:sms|e-?mail|e-?posta|mail)\w*\s+(?:veya|ya da|or)\s+(?:sms|e-?mail|e-?posta|mail)`)
 	alternativePattern = regexp.MustCompile(`\b(?:veya|ya da|yahut|or)\b`)
@@ -65,14 +74,20 @@ var (
 		regexp.MustCompile(`(\p{Lu}\p{L}+)(?:['’]\p{L}+)?\s+(?:hariç|dışında)`),
 		regexp.MustCompile(`\b(?:in|from|outside|of)\s+(\p{Lu}\p{L}+)`),
 	}
-	placePairPattern = regexp.MustCompile(`(\p{Lu}\p{L}+)(?:['’]\p{L}+)?\s+(?:ve|veya|ya da|and|or)\s+(\p{Lu}\p{L}+)`)
-	notPlacePattern  = regexp.MustCompile(`^(?:friday|cuma|` + monthName + `)$`)
+	// cityEndingPattern finds the ending after the apostrophe in the original text, such as "'daki".
+	cityEndingPattern = regexp.MustCompile(`['’]\p{L}+$`)
+	placePairPattern  = regexp.MustCompile(`(\p{Lu}\p{L}+)(?:['’]\p{L}+)?\s+(?:ve|veya|ya da|and|or)\s+(\p{Lu}\p{L}+)`)
+	notPlacePattern   = regexp.MustCompile(`^(?:friday|cuma|` + monthName + `)$`)
 )
 
 const (
 	numberWord = `(?:iki|uc|dort|bes|alti|yedi|sekiz|dokuz|on|two|three|four|five|six|seven|eight|nine|ten)`
 	monthName  = `(?:ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik` +
 		`|january|february|march|april|may|june|july|august|september|october|november|december)`
+
+	discountNoun = `(?:degerinde\s+|ek\s+)?(?:indirim|kupon|off\b|discount|coupon)`
+
+	toneWord = `(?:samimi|kisa|resmi|eglenceli|sicak|sade|nazik|enerjik|friendly|short|formal|funny|warm|simple|polite)\b`
 
 	unitEnding      = `(?:s|de|da|dur|dir|luk|lik|un|in|deki|daki)?\b`
 	purchaseNoun    = `\b(?:satin|alisveris\w*|siparis\w*|odeme\w*)\s+(?:\w+\s+){0,2}?`

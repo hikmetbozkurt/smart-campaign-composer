@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import {
   channels as allChannels,
@@ -9,11 +9,22 @@ import {
 } from '../services/campaignTypes'
 import { formatCount } from '../texts/format'
 import { texts } from '../texts/tr'
+import AppIcon from './AppIcon.vue'
 import WarningList from './WarningList.vue'
 
-defineProps<{ audience: Audience; channels: Channel[]; warnings: CampaignWarning[] }>()
+const props = defineProps<{
+  audience: Audience
+  channels: Channel[]
+  warnings: CampaignWarning[]
+}>()
 const emit = defineEmits<{ confirm: [] }>()
 const dialog = useTemplateRef('dialog')
+
+const messages = computed(() =>
+  allChannels
+    .filter((channel) => props.channels.includes(channel))
+    .map((channel) => texts.approval.messageCount[channel](formatCount(props.audience[channel]))),
+)
 
 defineExpose({ open: () => dialog.value?.showModal() })
 
@@ -26,27 +37,19 @@ function confirm() {
 <template>
   <dialog ref="dialog" aria-labelledby="approvalDialogTitle">
     <div class="dialogContent">
-      <h2 id="approvalDialogTitle">{{ texts.approval.dialogTitle }}</h2>
-      <dl class="channelCounts">
-        <div v-for="channel in allChannels" :key="channel" :data-channel="channel">
-          <dt>{{ texts.content.channelNames[channel] }}</dt>
-          <dd>
-            {{
-              channels.includes(channel)
-                ? texts.approval.messageCount(formatCount(audience[channel]))
-                : texts.approval.channelClosed
-            }}
-          </dd>
-        </div>
-      </dl>
+      <p class="sectionLabel"><span aria-hidden="true">04</span> {{ texts.approval.step }}</p>
+      <h2 id="approvalDialogTitle">{{ texts.approval.dialogTitle(messages) }}</h2>
       <WarningList :warnings="warnings" />
-      <p>{{ texts.approval.dialogHint }}</p>
+      <p class="consequence">
+        <strong>{{ texts.approval.dialogWarning }}</strong> {{ texts.approval.dialogHint }}
+      </p>
       <p class="hint">{{ texts.approval.narrowingHint }}</p>
       <div class="buttonRow">
         <!-- First, so that it has the focus: a quick Enter must not send anything. -->
         <button type="button" @click="dialog?.close()">{{ texts.approval.cancel }}</button>
         <button type="button" class="primaryButton" @click="confirm">
           {{ texts.approval.confirm }}
+          <AppIcon name="arrow" />
         </button>
       </div>
     </div>
@@ -55,20 +58,37 @@ function confirm() {
 
 <style scoped>
 dialog {
-  width: min(32rem, calc(100vw - 2rem));
-  padding: 1.5rem;
-  border: 1px solid var(--borderColor);
+  width: min(47.5rem, calc(100vw - 2rem));
+  padding: clamp(1.5rem, 4vw, 2.75rem);
+  border: 0;
   border-radius: 0.375rem;
   background: var(--pageColor);
   color: inherit;
 }
 
 dialog::backdrop {
-  background: rgb(0 0 0 / 50%);
+  background: var(--scrimColor);
 }
 
 .dialogContent {
   display: grid;
-  gap: 1rem;
+  gap: 1.375rem;
+}
+
+h2 {
+  font-family: var(--serifFont);
+  font-size: clamp(1.6875rem, 3vw, 2.5rem);
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+
+.consequence {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--ruleColor);
+}
+
+.buttonRow {
+  justify-content: space-between;
 }
 </style>

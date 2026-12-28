@@ -102,11 +102,10 @@ func validateText(named FieldText) error {
 	if strings.ContainsRune(named.Text, 0) {
 		return errors.New("must not contain the zero character")
 	}
-	if named.Field == FieldEmailBody {
-		if utf8.RuneCountInString(named.Text) > MaxEmailBodyCharacters {
-			return fmt.Errorf("must have at most %d characters", MaxEmailBodyCharacters)
-		}
-	} else if strings.ContainsAny(named.Text, lineBreaks) {
+	if named.Field == FieldEmailBody && utf8.RuneCountInString(named.Text) > MaxEmailBodyCharacters {
+		return fmt.Errorf("must have at most %d characters", MaxEmailBodyCharacters)
+	}
+	if named.Field == FieldEmailSubject && strings.ContainsAny(named.Text, lineBreaks) {
 		return errors.New("must not contain a line break")
 	}
 	if rest := removeVariables(named.Text); strings.Contains(rest, "{{") || strings.Contains(rest, "}}") {

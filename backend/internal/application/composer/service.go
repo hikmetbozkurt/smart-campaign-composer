@@ -23,6 +23,7 @@ type CampaignStore interface {
 	List(ctx context.Context) ([]campaign.Summary, error)
 	Find(ctx context.Context, campaignID string) (campaign.Campaign, error)
 	ChangeBrief(ctx context.Context, campaignID string, version int, brief string) (campaign.Campaign, error)
+	ChangeName(ctx context.Context, campaignID string, version int, name string) (campaign.Campaign, error)
 	SaveContent(ctx context.Context, campaignID string, version int, texts content.Texts) (campaign.Campaign, error)
 	ChangeChannels(ctx context.Context, campaignID string, version int, channels []delivery.Channel) (campaign.Campaign, error)
 	// Approve queues every message in the same step. Repeating it returns the approved campaign.
@@ -34,6 +35,7 @@ type CampaignStore interface {
 // Its changes work like those of CampaignStore.
 type AudienceStore interface {
 	ListCities(ctx context.Context) ([]string, error)
+	// SaveSegment also gives the campaign the name that the rule suggests, unless it already has one.
 	SaveSegment(ctx context.Context, campaignID string, version int, rule segment.Rule, now time.Time) (campaign.Campaign, error)
 	RefreshAudience(ctx context.Context, campaignID string, version int, now time.Time) (campaign.Campaign, error)
 }
@@ -79,7 +81,16 @@ func (s *Service) FindCampaign(ctx context.Context, campaignID string) (campaign
 	return s.campaigns.Find(ctx, campaignID)
 }
 
-// ChangeBrief replaces the brief. The old segment and content no longer belong to it and are removed.
+// ChangeName replaces the name that the LLM has suggested.
+func (s *Service) ChangeName(ctx context.Context, campaignID string, version int, nameText string) (campaign.Campaign, error) {
+	name, isValid := segment.ParseName(nameText)
+	if !isValid {
+		return campaign.Campaign{}, campaign.ErrNameInvalid
+	}
+	return s.campaigns.ChangeName(ctx, campaignID, version, name)
+}
+
+// ChangeBrief replaces the brief. The old name, segment and content no longer belong to it and are removed.
 func (s *Service) ChangeBrief(ctx context.Context, campaignID string, version int, briefText string) (campaign.Campaign, error) {
 	brief, err := campaign.ParseBrief(briefText)
 	if err != nil {

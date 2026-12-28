@@ -45,7 +45,7 @@ flowchart LR
 ## 3. Kullanıcı akışı
 
 1. **Brief:** `api` kampanyayı kaydeder.
-2. **Kitle:** LLM segment kuralı üretir. Backend doğrular, parametreli SQL'e çevirir, kitleyi kaydeder ve kanal başına kişi sayısını döner.
+2. **Kitle:** LLM segment kuralı üretir. Backend doğrular, parametreli SQL'e çevirir, kitleyi kaydeder ve kanal başına kişi sayısını döner. Arayüz, brief'te kurala dönüşen sözlerin altını çizer.
 3. **İçerik:** LLM çıktısı ekrana akar. Akış bitince tam JSON doğrulanır; doğrulanana kadar onay düğmesi kapalıdır.
 4. **Önizleme ve düzenleme:** Pazarlamacı metni gerçek alıcı örnekleriyle görür ve düzenler. Her kayıtta metin bütün uygun alıcılar için yeniden doğrulanır (bölüm 4.3).
 5. **Onay:** Pazarlamacı hemen gönderir veya tarih seçer. Tek transaction'da kampanya onaylanır ve alıcı başına gönderim satırları oluşur.
@@ -193,7 +193,7 @@ Brief güvenilmeyen girdidir. Prompt'ta veri olarak ayrılır, ama güvenlik bun
 | `users` | ad, soyad, email, telefon, şehir, kayıt tarihi | email ve telefon unique |
 | `channel_consents` | kullanıcı, kanal, izin var mı, değişim zamanı | PK (kullanıcı, kanal) |
 | `user_events` | artan `id`, kullanıcı, tür (sepete ekleme, satın alma), tutar, zaman | |
-| `campaigns` | brief, `version`, segment kuralı (JSONB), içerik, açık kanallar, parmak izi, `approved_at`, `scheduled_at` | en az bir açık kanal; onaylıysa kural ve açık kanalların metni dolu |
+| `campaigns` | ad, brief, `version`, segment kuralı (JSONB), içerik, açık kanallar, parmak izi, `approved_at`, `scheduled_at` | en az bir açık kanal; onaylıysa kural ve açık kanalların metni dolu |
 | `campaign_audience` | kampanya, kanal, kullanıcı (önizlenen kitle) | PK (kampanya, kanal, kullanıcı) |
 | `deliveries` | kampanya, kullanıcı, kanal, adres ve metin (dondurulmuş), durum, `status_changed_at` (trigger yazar), `next_attempt_at`, lease bilgisi | **unique (kampanya, kullanıcı, kanal)** |
 | `delivery_attempts` | gönderim, deneme no, sonuç, HTTP kodu, `Retry-After`, süre | unique (gönderim, deneme no) |
@@ -250,7 +250,7 @@ stateDiagram-v2
 Üç katman birlikte çalışır:
 
 1. **Veritabanı:** Unique kısıt, aynı kişi ve kanal için ikinci satırı engeller.
-2. **Worker:** `FOR UPDATE SKIP LOCKED` ile iki worker aynı satırı alamaz. Her alışta süreli lease ve yeni bir token verilir; eski token ile sonuç yazılamaz. Worker çökerse lease dolunca iş devralınır.
+2. **Worker:** `FOR UPDATE SKIP LOCKED` ile iki worker aynı satırı alamaz. Her alışta süreli lease ve yeni bir token verilir; eski token ile sonuç yazılamaz, gönderimden hemen önceki son kontrol de token'ı doğrular. Worker çökerse lease dolunca iş devralınır.
 3. **Provider:** Gönderim id'si `Idempotency-Key` olarak gider ve her denemede aynıdır.
 
 **Provider kabul etti ama yanıt kayboldu:** Worker bunu "sonuç belirsiz" sayar ve aynı key ile tekrar dener. Provider mesajı yeniden göndermez, ilk yanıtı döner. Haklar bitene kadar yanıt alınamazsa durum `unknown` olur.
@@ -407,7 +407,7 @@ Bağımlılık içeriye doğrudur: `adapter` → `application` → `domain`. Yen
 | LLM modeli | Config'ten, varsayılan `claude-haiku-5-5` | Ucuz ve hızlı; eval yetmezse config'ten değişir | Opus 5.6, Sonnet 5.6: daha pahalı ve yavaş | Onaylandı |
 | Kitle zamanı | Önizlemede kaydedilir, onayda yalnızca daralır | Pazarlamacının görmediği kişi eklenmez, uygunluğu biten kişi çıkar | Onayda baştan hesaplamak: görülmeyen kişi girer. Aynen dondurmak: arada satın alan kişi kalır | Onaylandı |
 
-**Kütüphaneler (onaylandı):** Go'da `pgx`, `goose`, `anthropic-sdk-go`, Prometheus istemcisi; HTTP için standart kütüphane. Frontend'de Vue 3, Vite, Vue Router, Vitest, Playwright.
+**Kütüphaneler (onaylandı):** Go'da `pgx`, `goose`, `anthropic-sdk-go`, Prometheus istemcisi; HTTP için standart kütüphane. Frontend'de Vue 3, Vite, Vitest, Playwright.
 
 ## 11. Ölçek
 

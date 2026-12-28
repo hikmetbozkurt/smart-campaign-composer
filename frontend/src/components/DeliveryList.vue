@@ -5,6 +5,7 @@ import { useDeliveries } from '../composables/useDeliveries'
 import { channels } from '../services/campaignTypes'
 import { deliveryStatuses, type Delivery, type Progress } from '../services/trackingTypes'
 import { texts } from '../texts/tr'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps<{ campaignId: string; progress: Progress | null }>()
 
@@ -28,23 +29,15 @@ function describeDetails({ statusReason, attemptCount }: Delivery) {
   return details.join(', ')
 }
 
-function nameConsentAction({ hasConsent }: Delivery) {
-  return hasConsent ? texts.deliveries.withdraw : texts.deliveries.grant
-}
-
 function namePersonAndChannel({ firstName, lastName, channel }: Delivery) {
   return `${firstName} ${lastName}, ${texts.content.channelNames[channel]}`
-}
-
-function labelConsentAction(delivery: Delivery) {
-  return texts.deliveries.changeConsent(nameConsentAction(delivery), namePersonAndChannel(delivery))
 }
 </script>
 
 <template>
   <section class="deliveryList" aria-labelledby="deliveriesTitle">
-    <h2 id="deliveriesTitle">{{ texts.deliveries.title }}</h2>
-    <div class="buttonRow">
+    <div class="titleRow">
+      <h2 id="deliveriesTitle">{{ texts.deliveries.title }}</h2>
       <label>
         {{ texts.deliveries.statusFilter }}
         <select v-model="filter.status" name="status">
@@ -63,9 +56,12 @@ function labelConsentAction(delivery: Delivery) {
           </option>
         </select>
       </label>
-      <button type="button" @click="loadPage">{{ texts.deliveries.refresh }}</button>
-      <p v-if="filter.status" class="hint">{{ texts.deliveries.snapshotHint }}</p>
+      <button type="button" class="plainButton" @click="loadPage">
+        <AppIcon name="repeat" />
+        {{ texts.deliveries.refresh }}
+      </button>
     </div>
+    <p v-if="filter.status" class="hint">{{ texts.deliveries.snapshotHint }}</p>
 
     <p v-if="failureMessage" role="alert" class="notice">{{ failureMessage }}</p>
     <div v-if="consentFailure" role="alert" class="notice consentFailure">
@@ -86,32 +82,33 @@ function labelConsentAction(delivery: Delivery) {
         <tbody>
           <tr v-for="delivery in page.deliveries" :key="delivery.id">
             <td>
-              {{ delivery.firstName }} {{ delivery.lastName }}
+              <strong>{{ delivery.firstName }} {{ delivery.lastName }}</strong>
               <span class="hint">{{ delivery.city }}</span>
-            </td>
-            <td :data-channel="delivery.channel">
-              {{ texts.content.channelNames[delivery.channel] }}
             </td>
             <td :data-status="delivery.status">
               {{ texts.deliveries.statuses[delivery.status] }}
               <span class="hint">{{ describeDetails(delivery) }}</span>
             </td>
+            <td>{{ texts.content.channelNames[delivery.channel] }}</td>
             <td class="consent">
-              {{ delivery.hasConsent ? texts.deliveries.hasConsent : texts.deliveries.noConsent }}
               <button
                 type="button"
-                :aria-label="labelConsentAction(delivery)"
+                role="switch"
+                class="plainButton"
+                :aria-checked="delivery.hasConsent"
+                :aria-label="texts.deliveries.consentOf(namePersonAndChannel(delivery))"
                 :disabled="changingDeliveryId !== null"
                 @click="toggleConsent(delivery)"
               >
-                {{ nameConsentAction(delivery) }}
+                <span class="switch" aria-hidden="true"></span>
+                {{ delivery.hasConsent ? texts.deliveries.hasConsent : texts.deliveries.noConsent }}
               </button>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p class="hint">{{ texts.deliveries.consentHint }}</p>
+    <p class="hint">{{ texts.deliveries.consentHint }} {{ texts.tracking.unknownHint }}</p>
     <div class="buttonRow">
       <button
         type="button"
@@ -134,6 +131,18 @@ function labelConsentAction(delivery: Delivery) {
   display: grid;
   gap: 1rem;
   min-width: 0;
+  padding: 2rem var(--pagePadding) 3rem;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: center;
+}
+
+.titleRow h2 {
+  margin-right: auto;
 }
 
 .tableFrame {
@@ -142,23 +151,34 @@ function labelConsentAction(delivery: Delivery) {
 
 table {
   width: 100%;
+  min-width: 40rem;
   border-collapse: collapse;
-  background: var(--surfaceColor);
+  table-layout: fixed;
 }
 
 th,
 td {
-  padding: 0.375rem 0.75rem;
-  border-bottom: 1px solid var(--borderColor);
+  padding: 0.25rem 1rem 0.25rem 0;
   text-align: left;
 }
 
-[data-channel='sms'] {
-  color: var(--smsColor);
+th {
+  width: 18%;
+  color: var(--mutedColor);
+  font-size: 0.9375rem;
+  font-weight: 500;
 }
 
-[data-channel='email'] {
-  color: var(--emailColor);
+th:nth-child(-n + 2) {
+  width: 33%;
+}
+
+td {
+  border-top: 1px solid var(--lineColor);
+}
+
+td strong {
+  margin-right: 0.5rem;
 }
 
 [data-status='failed'],
@@ -166,13 +186,63 @@ td {
   color: var(--dangerColor);
 }
 
-.consent {
-  white-space: nowrap;
+.switch {
+  width: 2.5rem;
+  height: 1.375rem;
+  padding: 3px;
+  border: 1px solid var(--textColor);
+  border-radius: 0.6875rem;
 }
 
-.consent button {
-  min-height: 2rem;
-  margin-left: 0.5rem;
-  padding: 0.125rem 0.75rem;
+.switch::before {
+  display: block;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: var(--textColor);
+  content: '';
+}
+
+[aria-checked='true'] .switch {
+  background: var(--textColor);
+}
+
+[aria-checked='true'] .switch::before {
+  background: var(--pageColor);
+  transform: translateX(1.125rem);
+}
+
+/* Two lines per person, so the consent switch stays on the screen. */
+@media (width < 40rem) {
+  table {
+    min-width: 0;
+  }
+
+  thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--lineColor);
+  }
+
+  td {
+    padding: 0;
+    border: 0;
+  }
+
+  .consent {
+    grid-area: 1 / 2 / 3;
+  }
+
+  td:nth-child(3) {
+    grid-area: 3 / 1;
+    color: var(--mutedColor);
+  }
 }
 </style>

@@ -124,15 +124,16 @@ Admin'in onayladığı önemli teknik kararlar. Mimarinin bütünü `docs/archit
 
 **Tarih:** 25 Aralık 2026
 
-**Karar:** Go'da `pgx`, `goose`, `anthropic-sdk-go` ve Prometheus istemcisi; HTTP sunucusu için standart kütüphane. Frontend'de Vue 3, Vite, Vue Router, Vitest ve Playwright.
+**Karar:** Go'da `pgx`, `goose`, `anthropic-sdk-go` ve Prometheus istemcisi; HTTP sunucusu için standart kütüphane. Frontend'de Vue 3, Vite, Vitest ve Playwright.
 
-**Neden:** Her biri tek bir ihtiyacı karşılar: veritabanı, migration, Claude, metrik, sayfa geçişi, test. Liste kısa kaldıkça bakım yükü azalır.
+**Neden:** Her biri tek bir ihtiyacı karşılar: veritabanı, migration, Claude, metrik, test. Liste kısa kaldıkça bakım yükü azalır.
 
 **Değerlendirilen alternatifler:**
 
 - **Go web framework'ü (Gin, Echo):** Standart kütüphanenin yönlendirmesi bu API için yeterlidir.
 - **ORM:** Kuyruk ve hız sınırı sorguları PostgreSQL'e özgüdür, SQL'in açıkça görünmesi gerekir.
 - **Pinia:** Ekranlar arasında paylaşılan durum azdır, composable'lar yeter.
+- **Vue Router:** Başta listedeydi, kurulmadı. Az sayıdaki ekranı sayfa adresindeki `?campaign=` ve `?view=` parametreleri seçer.
 
 **Bedeli:** Sorgular ve satır eşlemeleri elle yazılır.
 
@@ -231,3 +232,62 @@ Admin'in onayladığı önemli teknik kararlar. Mimarinin bütünü `docs/archit
 **Değerlendirilen alternatif:** Altı servisi birden kurmak. Yapı baştan tam görünür, ama üçü boş durur.
 
 **Bedeli:** Compose dosyası sonraki adımlarda büyür.
+
+## 17. Claude'un yorumu brief'in üzerinde gösterilir
+
+**Tarih:** 28 Aralık 2026
+
+**Karar:** Claude, her koşulu ve mesaj isteğini brief'in hangi sözünden çıkardığını yapılandırılmış çıktıda yazar (`phrases`). Backend yalnızca brief'te harfi harfine geçen sözleri tutar, arayüz bunların altını çizer. Claude kampanyaya kısa bir ad da önerir; ad düzenlenebilir ve `campaigns.name` alanında durur.
+
+**Neden:** Pazarlamacı, brief'inin nasıl anlaşıldığını kendi metninde görür; yanlış yorum onaydan önce fark edilir. Sözler backend'de doğrulandığı için Claude'un uydurduğu bir söz ekrana çıkmaz.
+
+**Değerlendirilen alternatifler:**
+
+- **Arayüzde kelime eşleştirmek:** API değişmez, ama Claude'un yorumunu değil bizim tahminimizi gösterir.
+- **Claude'dan başlangıç ve bitiş konumu istemek:** Model karakterleri güvenilir sayamaz.
+- **Uymayan sözde cevabı yeniden istemek:** Doğru bir kural, yalnızca gösterim için ikinci kez ücret öder.
+
+**Bedeli:** Segment cevabı biraz uzar. Brief'te olmayan söz sessizce atıldığı için bir koşul altı çizgisiz kalabilir; koşul yine hedef kitle bölümünde görünür.
+
+## 18. Arayüz tasarımı: açık tema, serif ve sans-serif, gömülü yazı tipleri
+
+**Tarih:** 28 Aralık 2026
+
+**Karar:** Kırık beyaz, siyah ve turuncu renkler; brief için Source Serif 4, arayüz için Schibsted Grotesk, bölüm numaraları için IBM Plex Mono. Açık tema varsayılandır, koyu tema başlıktan seçilir ve tarayıcıda saklanır. Kitle, kanal izinleri, metin ve önizleme aynı ekrandadır. Yazı tipleri `@fontsource` paketleriyle uygulamanın içinden gelir.
+
+**Neden:** En önemli bilgi brief'in nasıl anlaşıldığıdır; renk ve serif yazı dikkati oraya çeker. Gömülü yazı tipi dış sunucuya istek atmaz ve internetsiz ortamda da çalışır.
+
+**Değerlendirilen alternatifler:**
+
+- **Google Fonts bağlantısı:** Paket eklenmez, ama her ziyaretçi dış sunucuya bağlanır.
+- **Sistem yazı tipleri:** Hiç dosya inmez, görünüm bilgisayara göre değişir.
+- **Hazır bileşen kütüphanesi:** Daha hızlı kurulur, standart dashboard görünümü verir.
+
+**Bedeli:** Üç paket eklenir (lisans OFL-1.1). Tarayıcı yalnızca gereken yazı dosyalarını indirir, Türkçe sayfada birkaç yüz KB.
+
+## 19. SMS satır sonu içerebilir
+
+**Tarih:** 28 Aralık 2026
+
+**Karar:** SMS de email gibi selamlama, mesaj ve kapanıştan oluşur, aralarında boş satır vardır. Satır sonu yalnızca email konusunda yasaktır. Her satır sonu 160 karaktere sayılır.
+
+**Neden:** Bitişik tek satır zor okunur, iki kanal aynı kampanyada farklı görünür.
+
+**Değerlendirilen alternatif:** SMS'i tek satır tutmak. En az karakteri harcar, ama okunması zordur.
+
+**Bedeli:** Boş satırlar ve kapanış yaklaşık 20 karakter alır. Sığmazsa Claude kapanışı yazmaz; pazarlamacı da silebilir.
+
+## 20. Karakter sayacı ve önizleme yazarken tarayıcıda hesaplanır
+
+**Tarih:** 28 Aralık 2026
+
+**Karar:** Kampanya yanıtı `audience.lengthGroups` alanını taşır: ad, soyad ve şehir uzunluğu aynı olan kişilerin kanal başına sayısı. Tarayıcı her tuşta en uzun mesajı ve limiti aşan kişi sayısını bundan bulur. Kaydedilen metni backend yeniden kontrol eder, onaya yalnızca o karar verir.
+
+**Neden:** Sayaç anında ve bütün alıcılar için doğru olmalıdır. En uzun ad ile en uzun soyad farklı kişilerde olabilir, bu yüzden değişken başına tek bir en uzun değer yetmez.
+
+**Değerlendirilen alternatifler:**
+
+- **Her tuşta backend'e sormak:** Tek hesap yeri kalır, ama sayaç gecikir ve gereksiz istek oluşur.
+- **Bütün alıcıları tarayıcıya göndermek:** Kişisel veriyi gereksiz yere taşır.
+
+**Bedeli:** Sayma kuralı ve limitler iki yerde durur. Uçtan uca test, canlı sonucun kayıttan sonraki sonuçla aynı olduğunu kontrol eder.

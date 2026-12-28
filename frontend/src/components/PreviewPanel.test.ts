@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 
-import { ayse } from '../testing/campaignFixtures'
+import { ayse, contentTexts } from '../testing/campaignFixtures'
 import { texts } from '../texts/tr'
 import PreviewPanel from './PreviewPanel.vue'
 
@@ -13,6 +13,7 @@ function mountPanel(props = {}) {
       previews: [ayse, can],
       previewStatus: 'loaded',
       channels: ['sms', 'email'],
+      shownChannels: ['sms', 'email'],
       isDraftComplete: true,
       isBusy: false,
       ...props,
@@ -25,12 +26,22 @@ it('shows the texts of the chosen recipient', async () => {
   expect(panel.get('.smsBubble').text()).toBe('Merhaba Ayşe!')
   expect(panel.get('.emailSheet').text()).toContain('Sepetin bekliyor')
 
-  await panel.findAll('button')[1]!.trigger('click')
+  await panel.get('select').setValue(can.userId)
   expect(panel.get('.smsBubble').text()).toBe('Merhaba Can!')
   expect(panel.text()).toContain(texts.previews.noConsent.email)
 
   await panel.setProps({ channels: ['sms'] })
   expect(panel.text()).toContain(texts.previews.channelClosed.email)
+
+  await panel.setProps({ shownChannels: ['sms'] })
+  expect(panel.text()).not.toContain(texts.previews.channelClosed.email)
+})
+
+it('shows the texts that are being written', () => {
+  const smsBody = '{{first_name}} {{last_name}}, {{city}} $& {{phone}}'
+  const panel = mountPanel({ previews: [can], draftTexts: { ...contentTexts, smsBody } })
+  expect(panel.get('.smsBubble').text()).toBe('Can Kaya, İstanbul $& {{phone}}')
+  expect(panel.text()).toContain(texts.previews.noConsent.email)
 })
 
 it('shows a text with HTML as plain text', () => {

@@ -88,7 +88,7 @@ type generator struct {
 
 func (g *generator) addScenarioUser(scenario CartScenario) {
 	registeredAt := g.now.Add(-maxAccountAgeDays * day)
-	userID := g.addUser(scenario.FirstName, "Senaryo", scenario.Email, scenarioCity, registeredAt)
+	userID := g.addUser(scenario.FirstName, scenario.LastName, scenario.Email, scenarioCity, registeredAt)
 	g.addConsents(userID, registeredAt, true, true)
 	for _, event := range scenario.events {
 		g.addEvent(userID, event.eventType, g.now.Add(-event.age))

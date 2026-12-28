@@ -2,23 +2,29 @@
 import { computed, ref } from 'vue'
 
 import type { PreviewStatus } from '../composables/usePreviews'
-import type { Channel, Preview } from '../services/campaignTypes'
+import type { Channel, ContentTexts, Preview } from '../services/campaignTypes'
+import { personalizePreview } from '../services/liveTexts'
 import { texts } from '../texts/tr'
 
 const props = defineProps<{
   previews: Preview[]
   previewStatus: PreviewStatus
   channels: Channel[]
+  shownChannels: readonly Channel[]
+  /** The texts being written. Without them the previews show their own, frozen at the approval. */
+  draftTexts?: ContentTexts
   isDraftComplete: boolean
   isBusy: boolean
 }>()
 defineEmits<{ retry: []; reload: [] }>()
 
-const selectedUserId = ref<number | null>(null)
+const selectedUserId = ref<number>()
 // The selected person can leave the audience.
-const selectedPreview = computed(
-  () => props.previews.find(({ userId }) => userId === selectedUserId.value) ?? props.previews[0],
-)
+const selectedPreview = computed(() => {
+  const { previews, draftTexts } = props
+  const preview = previews.find(({ userId }) => userId === selectedUserId.value) ?? previews[0]
+  return preview && draftTexts ? personalizePreview(preview, draftTexts) : preview
+})
 
 function explainMissing(channel: Channel) {
   return props.channels.includes(channel)
@@ -29,7 +35,19 @@ function explainMissing(channel: Channel) {
 
 <template>
   <section class="previewPanel" aria-labelledby="previewTitle">
-    <h2 id="previewTitle">{{ texts.previews.title }}</h2>
+    <div class="titleRow">
+      <h3 id="previewTitle">{{ texts.previews.title }}</h3>
+      <select
+        v-if="selectedPreview"
+        :aria-label="texts.previews.recipients"
+        :value="selectedPreview.userId"
+        @change="selectedUserId = Number(($event.target as HTMLSelectElement).value)"
+      >
+        <option v-for="preview in previews" :key="preview.userId" :value="preview.userId">
+          {{ preview.firstName }} {{ preview.lastName }}, {{ preview.city }}
+        </option>
+      </select>
+    </div>
 
     <div v-if="previewStatus === 'failed'" role="alert" class="notice">
       <p>{{ texts.previews.failed }}</p>
@@ -48,27 +66,17 @@ function explainMissing(channel: Channel) {
     </div>
     <p v-else-if="!isDraftComplete" class="hint">{{ texts.previews.empty }}</p>
     <template v-else-if="selectedPreview">
-      <p class="hint">{{ texts.previews.hint }}</p>
-      <div class="buttonRow" role="group" :aria-label="texts.previews.recipients">
-        <button
-          v-for="preview in previews"
-          :key="preview.userId"
-          type="button"
-          :aria-pressed="preview === selectedPreview"
-          @click="selectedUserId = preview.userId"
-        >
-          {{ preview.firstName }} {{ preview.lastName }}, {{ preview.city }}
-        </button>
-      </div>
-      <div class="messages">
+      <template v-if="shownChannels.includes('sms')">
         <p v-if="selectedPreview.sms" class="smsBubble">{{ selectedPreview.sms.body }}</p>
         <p v-else class="hint">{{ explainMissing('sms') }}</p>
+      </template>
+      <template v-if="shownChannels.includes('email')">
         <article v-if="selectedPreview.email" class="emailSheet">
-          <h3>{{ selectedPreview.email.subject }}</h3>
+          <h4>{{ selectedPreview.email.subject }}</h4>
           <p>{{ selectedPreview.email.body }}</p>
         </article>
         <p v-else class="hint">{{ explainMissing('email') }}</p>
-      </div>
+      </template>
     </template>
     <p v-else-if="previewStatus === 'loading'" role="status">{{ texts.previews.loading }}</p>
     <p v-else class="hint">{{ texts.previews.nobodyReachable }}</p>
@@ -79,45 +87,44 @@ function explainMissing(channel: Channel) {
 .previewPanel {
   display: grid;
   gap: 1rem;
+  min-width: 0;
 }
 
-button[aria-pressed='true'] {
-  border-color: var(--actionColor);
-  background: var(--actionColor);
-  color: var(--onActionColor);
-}
-
-.messages {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-  gap: 1.5rem;
-  align-items: start;
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+  align-items: center;
 }
 
 .smsBubble,
-.emailSheet p {
+.emailSheet {
+  max-width: 40rem;
+  padding: 1.125rem 1.5rem;
+  background: var(--bubbleColor);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .smsBubble {
-  padding: 0.75rem 1rem;
-  border-radius: 1.125rem 1.125rem 1.125rem 0.25rem;
-  background: var(--smsTintColor);
+  border-radius: 1.125rem 1.125rem 1.125rem 2px;
+  font-size: 1.1875rem;
 }
 
 .emailSheet {
-  border: 1px solid var(--borderColor);
-  background: var(--surfaceColor);
+  border-radius: 2px;
+  white-space: normal;
 }
 
-.emailSheet h3 {
-  padding: 0.75rem 1rem;
-  background: var(--emailTintColor);
-  overflow-wrap: anywhere;
+.emailSheet h4 {
+  margin: 0 0 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--ruleColor);
+  font-size: 1.25rem;
+  line-height: 1.3;
 }
 
 .emailSheet p {
-  padding: 1rem;
+  white-space: pre-wrap;
 }
 </style>

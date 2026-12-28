@@ -62,18 +62,33 @@ Brief: *"Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'd
 {
   "outcome": "segment",
   "conditions": [
-    { "field": "city", "operator": "in", "values": ["İstanbul"] },
+    {
+      "field": "city",
+      "operator": "in",
+      "values": ["İstanbul"],
+      "phrases": ["İstanbul"]
+    },
     {
       "event": "cartAdded",
       "operator": "latestWithoutSubsequentEvent",
       "subsequentEvent": "purchase",
-      "days": 30
+      "days": 30,
+      "phrases": ["Son 30 günde sepetine ürün ekleyip", "alışveriş yapmayan"]
     }
   ],
   "unsupportedRequests": [],
-  "clarificationQuestion": null
+  "clarificationQuestion": null,
+  "phrases": {
+    "everyone": [],
+    "offer": ["%30 indirim"],
+    "tone": ["Samimi ama kısa"],
+    "unsupported": []
+  },
+  "campaignName": "Sepet hatırlatması"
 }
 ```
+
+**Brief'teki sözler (`phrases`).** Claude, her koşulu ve mesaj isteğini brief'in hangi sözünden çıkardığını da yazar. Arayüz bu sözlerin altını çizer; pazarlamacı yorumu kendi metninin üzerinde görür. Sözler yalnızca açıklamadır, sorguya ve metin üretimine girmez.
 
 ### 3.4 Backend kontrolleri
 
@@ -86,9 +101,11 @@ Brief: *"Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'd
 - Aynı koşul iki kez yok; şehirler gerçekten listede.
 - `conditions` ve `unsupportedRequests` alanları gelmiş; eksik liste boş sayılmaz, cevap yeniden istenir.
 
+**Sözler ve ad cevabı geçersiz yapmaz.** Brief'te harfi harfine geçmeyen söz atılır, kalanlar kullanılır. Kampanya adı boş, çok satırlı veya 80 karakterden uzunsa kampanya adsız kalır. Doğru bir kural, gösterimdeki bir kusur yüzünden yeniden istenmez.
+
 Doğrulanan her koşula backend bir `id` verir. Pazarlamacının düzeltmesi bu `id` ile gelir; bilinmeyen `id` veya değişen operatör reddedilir. Böylece "değer değiştir, koşul sil" kuralı backend'de korunur.
 
-`unsupportedRequests` boş değilse arayüz bunları kitle kartında uyarı olarak gösterir, onayı engellemez.
+`unsupportedRequests` boş değilse arayüz bunları kitle bölümünde uyarı olarak gösterir, sözün altını kesik çizgiyle çizer, onayı engellemez.
 
 ## 4. İçerik
 
@@ -110,13 +127,15 @@ Doğrulanan her koşula backend bir `id` verir. Pazarlamacının düzeltmesi bu 
 
 Uzunluklar kampanyanın kayıtlı kitlesinden hesaplanır. İsimlerin kendisi gitmez.
 
+SMS ve email aynı düzendedir: selamlama, mesaj ve kapanış, aralarında birer boş satır. SMS limite yaklaşırsa Claude kapanışı yazmaz; satır sonları da karakter sayılır.
+
 ### 4.2 JSON şema
 
 `backend/prompts/content.schema.json`: `smsBody`, `emailSubject` ve `emailBody`, üçü de zorunlu metin.
 
 ### 4.3 Backend kontrolleri
 
-- Üç alan da dolu. `emailBody` en fazla 5.000 karakter. SMS ve konuda satır sonu yok.
+- Üç alan da dolu. `emailBody` en fazla 5.000 karakter. Konuda satır sonu yok.
 - `{{...}}` içinde yalnızca izinli değişkenler var; kapanmamış `{{` yok.
 - Limitler bütün uygun alıcılar için hesaplanır (mimari bölüm 4.3). Aşım tekrar üretim başlatmaz.
 
@@ -183,6 +202,7 @@ Son satırdaki risk tam kapanmaz. Brief'te geçmeyen link ve sayı için uyarı 
 - Claude istemcisiyle aynı arayüzü uygular ve ham JSON parçaları döner. Doğrulama kodu ikisi için de aynıdır.
 - Şehir, süre, sepet, satın alma ve indirim oranını brief'ten basit kurallarla çıkarır. Anlamadığı brief'te `needsClarification` döner, uydurmaz. Harcama, alışveriş sayısı ve kayıt tarihini anlamaz; bunları atlarsa kitle sessizce genişleyeceği için soru sorar. Süre, indirim, tarih veya yaş olmayan sayıda, farklı koşullar arasındaki "veya"da ve bilinmeyen şehirde de sorar.
 - **Sınır:** Kelime kalıplarıyla çalışır, tanımadığı her sözü fark etmez. "VIP müşteri" veya "yeni üye" gibi ifadeleri atlar. Çalışacak kural her zaman `description` alanındadır.
+- Altı çizilecek sözleri, kuralı bulan kalıpların brief'te eşleştiği yerden alır. Kampanya adını kurala göre hazır listeden seçer.
 - İçeriği hazır cümlelerden kurar, Türkçe veya İngilizce. Brief'ten yalnızca indirimi alır; ton, link ve diğer ayrıntıları kullanmaz. Sepet hatırlatmasını yalnızca kuralda terk edilmiş sepet koşulu varsa yazar; brief'te sepet kelimesinin geçmesi yetmez.
 - Aynı brief her zaman aynı sonucu verir. Akışın görünmesi için parçalar arasında kısa, config'ten gelen bir bekleme vardır; testte sıfırdır.
 - Testler sıradaki yanıtı elle belirleyebilir: bozuk JSON, limit aşımı, ret, yarıda kesilme.

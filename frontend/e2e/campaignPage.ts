@@ -12,8 +12,21 @@ export class CampaignPage {
     return this.page.getByRole('region', { name: texts.audience.title, exact: true })
   }
 
+  /** The underlined words of the brief. */
+  get interpretedPhrases() {
+    return this.page.locator('.interpretedBrief a')
+  }
+
   get smsField() {
     return this.page.getByLabel(texts.content.fields.smsBody, { exact: true })
+  }
+
+  get limitNote() {
+    return this.page.locator('.limitNote')
+  }
+
+  get smsPreview() {
+    return this.page.locator('.smsBubble')
   }
 
   get approvalStatus() {
@@ -68,7 +81,7 @@ export class CampaignPage {
   }
 
   async readReachableCount(channel: Channel) {
-    return readCount(this.audienceCard.locator(`[data-channel=${channel}] dd`))
+    return readCount(this.audienceCard.locator(`[data-channel=${channel}] .reachableCount`))
   }
 
   async readProgressCounts(channel: Channel) {

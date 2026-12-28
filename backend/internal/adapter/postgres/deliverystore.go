@@ -182,11 +182,14 @@ func readAttemptState(ctx context.Context, tx pgx.Tx, assignment delivery.Assign
 	return attempt, isPaused, hasConsent, nil
 }
 
-// IsStillAllowed tells whether the person still consents and the channel is still open.
+// IsStillAllowed tells whether the person still consents, the channel is still open and the lease still belongs to the caller.
 func (s *DeliveryStore) IsStillAllowed(ctx context.Context, assignment delivery.Assignment) (bool, error) {
 	var isAllowed bool
-	err := s.pool.QueryRow(ctx, "SELECT "+hasConsentExpression+" AND NOT "+isPausedExpression+" FROM deliveries d WHERE d.id = $1",
-		assignment.ID).Scan(&isAllowed)
+	err := s.pool.QueryRow(ctx, `
+		SELECT `+hasConsentExpression+` AND NOT `+isPausedExpression+`
+		       AND d.lease_token IS NOT DISTINCT FROM $2 AND d.lease_expires_at > clock_timestamp()
+		FROM deliveries d WHERE d.id = $1`,
+		assignment.ID, assignment.LeaseToken).Scan(&isAllowed)
 	if err != nil {
 		return false, fmt.Errorf("check consent and pause: %w", err)
 	}
