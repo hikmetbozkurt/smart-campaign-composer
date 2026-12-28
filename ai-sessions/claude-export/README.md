@@ -1,8 +1,8 @@
 # Claude oturum export'ları
 
-Bu klasörde Claude ile yapılan 27 oturumun 2026-12-28 01:19 (UTC) anına kadarki kaydı var: 21 iş thread'i ve proje sohbetinin 6 oturumu. Kayıtlar oturum geçmişinden bir script ile alındı, elle yazılmadı. Üst klasördeki `claude*.md` dosyaları 2026-12-27 16:12 (UTC) anına kadarki konuşmaların yalnızca mesajlardan oluşan, elle aktarılmış okunabilir halidir.
+Bu klasörde Claude ile yapılan 28 oturumun 2026-12-28 02:16 (UTC) anına kadarki kaydı var: 22 iş thread'i ve proje sohbetinin 6 oturumu. Kayıtlar oturum geçmişinden bir script ile alındı, elle yazılmadı. Üst klasördeki `claude*.md` dosyaları 2026-12-27 16:12 (UTC) anına kadarki konuşmaların yalnızca mesajlardan oluşan, elle aktarılmış okunabilir halidir.
 
-Kayıtlar üç seferde alındı. Bir seferde kesilen oturumun sonraki kısmı `-devam.jsonl` ve `-devam-2.jsonl` dosyalarındadır. `proje-sohbeti-1b`, 1 ile 2 arasındaki proje sohbeti oturumudur.
+Kayıtlar dört seferde alındı. Bir seferde kesilen oturumun sonraki kısmı `-devam`, `-devam-2` ve `-devam-3` ekli dosyalardadır. `proje-sohbeti-1b`, 1 ile 2 arasındaki proje sohbeti oturumudur.
 
 Üst klasördeki `astra-1.jsonl` bu export'un parçası değildir. GPT (Astra) sohbetinin son bölümünün elle kopyalanmış metninden dönüştürüldü: yalnızca mesajlar var, zamanlar kopyadaki dakika bilgisinden UTC'ye çevrildi, son mesajın zamanı kopyada yoktu.
 
