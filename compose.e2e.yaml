@@ -8,6 +8,8 @@ services:
     environment:
       # Always the mock LLM, even when .env has a key.
       ANTHROPIC_API_KEY: ""
+      # 127.0.0.1 is for the health check.
+      ALLOWED_HOSTS: frontend,127.0.0.1
     # The application may be running on the same ports.
     ports: !reset []
 

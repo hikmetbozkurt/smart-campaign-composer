@@ -23,6 +23,7 @@
 | Kural ilk denemede geçerli | {{.SegmentAtFirst.Part}} / {{.SegmentAtFirst.Total}} | Raporlanır | |
 | Metin ilk denemede geçerli | {{.ContentAtFirst.Part}} / {{.ContentAtFirst.Total}} | Raporlanır | |
 | Karakter limitlerine uyuyor | {{.WithinLimits.Part}} / {{.WithinLimits.Total}} | Raporlanır | |
+| Metin brief'in dilinde | {{.RightLanguage.Part}} / {{.RightLanguage.Total}} | Raporlanır | |
 | İndirim SMS ve email metninde doğru | {{.DiscountKept.Part}} / {{.DiscountKept.Total}} | Raporlanır | |
 | Brief'te olmayan sayı veya link yok | {{.NothingInvented.Part}} / {{.NothingInvented.Total}} | Raporlanır | |
 {{end}}
@@ -67,6 +68,9 @@ Brief: `{{$brief}}`
 {{else}}
 - **SMS** (en uzun {{.Limits.SMS.Longest}} / {{.Limits.SMS.Limit}})
 - **Konu** (en uzun {{.Limits.EmailSubject.Longest}} / {{.Limits.EmailSubject.Limit}}): {{.Texts.EmailSubject}}
+{{- if .HasWrongLanguage}}
+- **Yanlış dil:** beklenen `{{$expected.Language}}`
+{{- end}}
 {{- if .LacksDiscount}}
 - **Eksik indirim:** {{$expected.Discount}}
 {{- end}}

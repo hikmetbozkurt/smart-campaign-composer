@@ -46,9 +46,9 @@ func (m *Model) newContentMessage(request composer.ContentRequest) (anthropic.Me
 }
 
 func (m *Model) newMessage(systemText, userText, previousProblems, schemaJSON, effort string) (anthropic.MessageNewParams, error) {
-	var schema map[string]any
-	if err := json.Unmarshal([]byte(schemaJSON), &schema); err != nil {
-		return anthropic.MessageNewParams{}, fmt.Errorf("read the answer schema: %w", err)
+	schema, err := readSchema(schemaJSON)
+	if err != nil {
+		return anthropic.MessageNewParams{}, err
 	}
 	if previousProblems != "" {
 		userText += fill(prompts.PreviousProblemsUser, "{previousProblems}", previousProblems)
@@ -63,6 +63,20 @@ func (m *Model) newMessage(systemText, userText, previousProblems, schemaJSON, e
 			Format: anthropic.JSONOutputFormatParam{Schema: schema},
 		},
 	}, nil
+}
+
+// readSchema keeps the properties in the order of the file. Claude writes its answer in that order, and a Go map
+// would sort them by name: "days" before "field" makes Claude choose a condition before it has named one.
+func readSchema(schemaJSON string) (map[string]any, error) {
+	var keywords map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(schemaJSON), &keywords); err != nil {
+		return nil, fmt.Errorf("read the answer schema: %w", err)
+	}
+	schema := make(map[string]any, len(keywords))
+	for keyword, value := range keywords {
+		schema[keyword] = value
+	}
+	return schema, nil
 }
 
 // fill replaces placeholders with escaped values, in one pass: a brief that contains {audience} stays as it is.

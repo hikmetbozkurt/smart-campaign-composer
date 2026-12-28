@@ -15,6 +15,12 @@ var (
 	ErrModelRefused = errors.New("llm refused the brief")
 	// ErrModelUnavailable means that the LLM gave no answer, after the retries of its own client.
 	ErrModelUnavailable = errors.New("llm is unavailable")
+	// ErrModelKeyRejected means that the API key is wrong or not allowed. Only a new key helps.
+	ErrModelKeyRejected = errors.New("llm rejected the api key")
+	// ErrModelRequestRejected means that the LLM account or its settings need a change, for example without credit.
+	ErrModelRequestRejected = errors.New("llm rejected the request")
+	// ErrModelLimitReached means that our own daily limit stopped the request before it was sent.
+	ErrModelLimitReached = errors.New("daily llm request limit is reached")
 	// ErrModelOutputInvalid means that no attempt gave a valid answer.
 	ErrModelOutputInvalid = errors.New("llm output is invalid")
 	// ErrModelAnswerBroken means that this one answer is unusable. A new answer can be good.
@@ -32,8 +38,7 @@ type SegmentRequest struct {
 // SegmentModel is the LLM. The mock and the Claude client are interchangeable.
 type SegmentModel interface {
 	// ProposeSegment returns the raw JSON answer without validating it.
-	// It reports ErrModelRefused, ErrModelUnavailable, ErrModelOutputInvalid or ErrModelAnswerBroken
-	// when there is no answer to validate.
+	// It reports one of the ErrModel errors when there is no answer to validate.
 	ProposeSegment(ctx context.Context, request SegmentRequest) ([]byte, error)
 	// IdentifySegment returns a key that changes with everything that shapes the answer: the request,
 	// the model and its instructions. It is empty when answers are not worth keeping.

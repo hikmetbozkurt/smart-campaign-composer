@@ -291,3 +291,18 @@ Admin'in onayladığı önemli teknik kararlar. Mimarinin bütünü `docs/archit
 - **Bütün alıcıları tarayıcıya göndermek:** Kişisel veriyi gereksiz yere taşır.
 
 **Bedeli:** Sayma kuralı ve limitler iki yerde durur. Uçtan uca test, canlı sonucun kayıttan sonraki sonuçla aynı olduğunu kontrol eder.
+
+## 21. Yabancı site engeli ve günlük Claude sınırı
+
+**Tarih:** 28 Aralık 2026
+
+**Karar:** `api`, `ALLOWED_HOSTS` dışındaki adları ve başka siteden gelen istekleri reddeder. Claude'a 24 saatte en fazla 100 istek gider (`LLM_DAILY_REQUEST_LIMIT`).
+
+**Neden:** Giriş olmadığı için açık bir web sayfası, tarayıcı üzerinden kampanya onaylatabilir veya para harcatabilirdi. Sınır, hata veya kötüye kullanımda zararı küçük tutar.
+
+**Değerlendirilen alternatifler:**
+
+- **Giriş ve CSRF token'ı:** Case giriş istemiyor; Go'nun hazır kontrolü yeterli.
+- **Sayacı veritabanında tutmak:** Yeniden başlatmaya dayanır, ama yeni tablo gerekir. Kesin sınırı zaten Claude Console koyar.
+
+**Bedeli:** Uygulama başka bir adla açılacaksa `ALLOWED_HOSTS` değişmelidir. `api` yeniden başlarsa sayaç sıfırlanır.

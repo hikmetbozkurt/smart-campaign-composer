@@ -39,6 +39,7 @@ var internalError = apiError{nil, http.StatusInternalServerError, "internalError
 // apiErrors is the error table of docs/api.md, section 7.
 var apiErrors = []apiError{
 	{errRequestInvalid, http.StatusBadRequest, "requestInvalid", messageRequestInvalid},
+	{errOriginNotAllowed, http.StatusForbidden, "originNotAllowed", messageOriginNotAllowed},
 	{campaign.ErrNotFound, http.StatusNotFound, "notFound", messageNotFound},
 	{delivery.ErrPersonNotFound, http.StatusNotFound, "notFound", messagePersonNotFound},
 	{campaign.ErrVersionConflict, http.StatusConflict, "versionConflict", messageVersionConflict},
@@ -53,6 +54,9 @@ var apiErrors = []apiError{
 	{composer.ErrModelRefused, http.StatusUnprocessableEntity, "llmRefused", messageLLMRefused},
 	{composer.ErrModelOutputInvalid, http.StatusBadGateway, "llmOutputInvalid", messageLLMOutputInvalid},
 	{composer.ErrModelUnavailable, http.StatusBadGateway, "llmUnavailable", messageLLMUnavailable},
+	{composer.ErrModelKeyRejected, http.StatusBadGateway, "llmKeyRejected", messageLLMKeyRejected},
+	{composer.ErrModelRequestRejected, http.StatusBadGateway, "llmRequestRejected", messageLLMRequestRejected},
+	{composer.ErrModelLimitReached, http.StatusTooManyRequests, "llmLimitReached", messageLLMLimitReached},
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {

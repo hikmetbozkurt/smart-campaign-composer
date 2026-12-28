@@ -35,7 +35,9 @@ type ContentResult struct {
 	Limits         content.LimitReport
 	// LacksDiscount means that the SMS or the email does not name the discount of the brief.
 	LacksDiscount bool
-	Warnings      []content.Warning
+	// HasWrongLanguage means that a text is not in the language of the brief.
+	HasWrongLanguage bool
+	Warnings         []content.Warning
 }
 
 // AudienceComparison compares the people themselves: two different rules can select the same ones.
@@ -129,6 +131,7 @@ type Summary struct {
 	SegmentAtFirst    Share
 	ContentAtFirst    Share
 	WithinLimits      Share
+	RightLanguage     Share
 	DiscountKept      Share
 	NothingInvented   Share
 	InputTokens       int64
@@ -160,6 +163,7 @@ func Summarize(results []Result, recorder *Recorder) Summary {
 			hasTexts := texts.Failure == ""
 			summary.ContentAtFirst.add(hasTexts && texts.InvalidAnswers == 0)
 			summary.WithinLimits.add(hasTexts && !texts.Limits.IsExceeded())
+			summary.RightLanguage.add(hasTexts && !texts.HasWrongLanguage)
 			if result.Case.Content.Discount != nil {
 				summary.DiscountKept.add(hasTexts && !texts.LacksDiscount)
 			}

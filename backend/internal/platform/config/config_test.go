@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,8 @@ func validEnvironment() map[string]string {
 		"LLM_MODEL":               "example-model",
 		"LLM_MAX_TOKENS":          "16000",
 		"LLM_MAX_RETRIES":         "2",
+		"LLM_DAILY_REQUEST_LIMIT": "100",
+		"ALLOWED_HOSTS":           "localhost, 127.0.0.1",
 		"LLM_SEGMENT_EFFORT":      "medium",
 		"LLM_CONTENT_EFFORT":      "low",
 		"MOCK_LLM_FRAGMENT_DELAY": "40ms",
@@ -46,6 +49,7 @@ func TestLoadReadsEverySetting(t *testing.T) {
 	}
 	expected := Config{
 		HTTPAddress:           ":8080",
+		AllowedHosts:          []string{"localhost", "127.0.0.1"},
 		DatabaseURL:           "postgres://localhost/example",
 		LogLevel:              slog.LevelWarn,
 		ReadinessTimeout:      2 * time.Second,
@@ -58,11 +62,11 @@ func TestLoadReadsEverySetting(t *testing.T) {
 		LLMAnswerLifetime:     7 * 24 * time.Hour,
 		Claude: ClaudeConfig{
 			APIKey: "example-key", BaseURL: "http://localhost", Model: "example-model",
-			MaxTokens: 16000, MaxRetries: 2, SegmentEffort: "medium", ContentEffort: "low",
+			MaxTokens: 16000, MaxRetries: 2, DailyRequestLimit: 100, SegmentEffort: "medium", ContentEffort: "low",
 		},
 		MockLLMFragmentDelay: 40 * time.Millisecond,
 	}
-	if loaded != expected {
+	if !reflect.DeepEqual(loaded, expected) {
 		t.Fatalf("Load = %+v, want %+v", loaded, expected)
 	}
 }

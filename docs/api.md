@@ -11,6 +11,7 @@
 - Değişiklik, yanıtta dönen kampanya ile aynı transaction'da kaydedilir. Yanıt hazırlanamazsa değişiklik de geri alınır.
 - Onaylanan veya iptal edilen kampanya değiştirilemez: 409 `campaignNotEditable`.
 - Bilinmeyen alan içeren istek 400 alır.
+- `ALLOWED_HOSTS` dışında bir adla veya tarayıcıda başka bir siteden gelen istek 403 `originNotAllowed` alır. `/healthz`, `/readyz` ve `/metrics` için de böyledir.
 - Giriş ve yetki yoktur (mimari bölüm 12).
 
 ## 2. Endpoint'ler
@@ -250,14 +251,18 @@ data: {"status":"sending","channels":{"sms":{"queued":410,"sending":12,"sent":42
 | HTTP | `code` |
 | --- | --- |
 | 400 | `requestInvalid` |
+| 403 | `originNotAllowed` |
 | 404 | `notFound` |
 | 409 | `versionConflict`, `campaignNotEditable`, `campaignNotScheduled`, `cancellationTooLate` |
 | 422 | `briefInvalid`, `nameInvalid`, `conditionInvalid`, `conditionChangeNotAllowed`, `contentInvalid`, `channelsInvalid`, `approvalBlocked`, `scheduleInvalid`, `segmentRequired`, `llmRefused` |
-| 502 | `llmOutputInvalid`, `llmUnavailable` |
+| 429 | `llmLimitReached` |
+| 502 | `llmOutputInvalid`, `llmUnavailable`, `llmKeyRejected`, `llmRequestRejected` |
 | 500 | `internalError` |
 
 - `llmOutputInvalid`: 3 denemede geçerli çıktı alınamadı veya cevap token sınırında kesildi.
-- `llmUnavailable`: Claude'a ulaşılamadı, key kabul edilmedi, cevap yarıda koptu veya süre doldu. Mock'a geçilmez.
+- `llmUnavailable`: Claude'a ulaşılamadı, cevap yarıda koptu veya süre doldu. Mock'a geçilmez.
+- `llmKeyRejected`: Key yanlış veya yetkisiz (401, 403). `llmRequestRejected`: Bakiye, harcama sınırı veya model adı sorunu (400, 402, 404 ve aylık sınır). İkisi de ayar düzelmeden geçmez.
+- `llmLimitReached`: Uygulamanın kendi günlük sınırı doldu, Claude'a istek gitmedi.
 - Elle düzenlenen içerik limiti aşsa da **kaydedilir** ve onay kilitlenir. `contentInvalid` yalnızca boş alan, bilinmeyen değişken, konuda satır sonu ve 5.000 karakteri aşan email metni içindir.
 - Kural veya kitle yokken ya da `needsClarification` beklerken içerik istemek, kural düzeltmek veya kitleyi yenilemek 422 `segmentRequired` döner.
 

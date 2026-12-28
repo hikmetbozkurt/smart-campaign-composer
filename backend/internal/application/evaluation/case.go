@@ -41,6 +41,8 @@ type Case struct {
 
 // ExpectedContent is what the texts of a case must keep.
 type ExpectedContent struct {
+	// Language is the one of the brief. The texts must be written in it.
+	Language Language `json:"language"`
 	// Discount must be in the SMS and in the email. It is nil when the brief offers none.
 	Discount *Discount `json:"discount"`
 }
@@ -63,6 +65,9 @@ func ParseCases(casesJSON []byte) ([]Case, error) {
 		}
 		if !slices.Contains(groups, evalCase.Group) {
 			return nil, fmt.Errorf("eval case %q has an unknown group %q", evalCase.Name, evalCase.Group)
+		}
+		if evalCase.Content != nil && languageWords[evalCase.Content.Language] == nil {
+			return nil, fmt.Errorf("eval case %q has an unknown language %q", evalCase.Name, evalCase.Content.Language)
 		}
 		if evalCase.Content != nil && evalCase.Content.Discount != nil {
 			if err := evalCase.Content.Discount.validate(); err != nil {

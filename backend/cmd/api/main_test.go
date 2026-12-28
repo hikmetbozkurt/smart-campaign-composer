@@ -35,6 +35,7 @@ func startServer(t *testing.T, databaseURL string, claudeSettings config.ClaudeC
 		t.Fatalf("listen: %v", err)
 	}
 	settings := config.Config{
+		AllowedHosts:          []string{"127.0.0.1"},
 		DatabaseURL:           databaseURL,
 		ReadinessTimeout:      testTimeout,
 		ShutdownTimeout:       testTimeout,
@@ -173,7 +174,7 @@ func TestClaudeIsAskedOnlyWhenItIsNeeded(t *testing.T) {
 	server := fakeclaude.Start(t, answerWith(ruleAnswer), answerWith(contentAnswer), answerWith(contentAnswer),
 		fakeclaude.Reply{HTTPStatus: http.StatusServiceUnavailable})
 	address, _, _ := startServer(t, createSeededDatabase(t), config.ClaudeConfig{APIKey: "test-key", BaseURL: server.URL,
-		Model: "test-model", MaxTokens: 1000, MaxRetries: 1, SegmentEffort: "medium", ContentEffort: "low"})
+		Model: "test-model", MaxTokens: 1000, MaxRetries: 1, DailyRequestLimit: 10, SegmentEffort: "medium", ContentEffort: "low"})
 	expectRequests := func(expected int) {
 		t.Helper()
 		if requestCount := len(server.Requests()); requestCount != expected {
@@ -249,6 +250,24 @@ func TestSystemTellsWhichLLMRuns(t *testing.T) {
 		if err != nil || strings.TrimSpace(string(body)) != expected {
 			t.Errorf("system = %s, %v, want %s", body, err, expected)
 		}
+	}
+}
+
+func TestServeRefusesAnotherWebsite(t *testing.T) {
+	address, _, _ := startServer(t, unreachableDatabaseURL, config.ClaudeConfig{})
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address+"/api/system", nil)
+	if err != nil {
+		t.Fatalf("NewRequest: %v", err)
+	}
+	request.Host = "evil.example"
+	client := http.Client{Timeout: testTimeout}
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatalf("GET /api/system: %v", err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusForbidden {
+		t.Errorf("status = %d, want %d", response.StatusCode, http.StatusForbidden)
 	}
 }
 

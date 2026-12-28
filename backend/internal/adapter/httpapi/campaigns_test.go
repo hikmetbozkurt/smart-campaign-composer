@@ -243,6 +243,9 @@ func TestFailedLLMKeepsThePreviousSegment(t *testing.T) {
 	}{
 		{fixedModel{answer: brokenAnswer}, http.StatusBadGateway, "llmOutputInvalid"},
 		{fixedModel{err: composer.ErrModelUnavailable}, http.StatusBadGateway, "llmUnavailable"},
+		{fixedModel{err: composer.ErrModelKeyRejected}, http.StatusBadGateway, "llmKeyRejected"},
+		{fixedModel{err: composer.ErrModelRequestRejected}, http.StatusBadGateway, "llmRequestRejected"},
+		{fixedModel{err: composer.ErrModelLimitReached}, http.StatusTooManyRequests, "llmLimitReached"},
 		{fixedModel{err: composer.ErrModelRefused}, http.StatusUnprocessableEntity, "llmRefused"},
 	}
 	for _, failure := range failures {

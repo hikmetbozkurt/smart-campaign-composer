@@ -24,6 +24,8 @@ const (
 type Reply struct {
 	// HTTPStatus is set for an error. The client may try again without waiting.
 	HTTPStatus int
+	// ErrorCode names the cause of an error. Most errors have none.
+	ErrorCode  string
 	Text       string
 	StopReason string
 	// DropsConnection ends a stream after the text, without the end of the message.
@@ -94,7 +96,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case reply.HTTPStatus != 0:
 		w.Header().Set("Retry-After-Ms", "1")
-		writeJSON(w, reply.HTTPStatus, object{"type": "error", "error": object{"type": "api_error", "message": "prepared error"}})
+		apiError := object{"type": "api_error", "message": "prepared error"}
+		if reply.ErrorCode != "" {
+			apiError["details"] = object{"error_code": reply.ErrorCode}
+		}
+		writeJSON(w, reply.HTTPStatus, object{"type": "error", "error": apiError})
 	case request.IsStream:
 		streamReply(w, request, reply)
 	default:

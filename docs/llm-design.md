@@ -1,6 +1,6 @@
 # AI Katmanı Tasarımı
 
-**Durum:** Segment ve içerik için LLM arayüzü, backend kontrolleri, yeniden isteme, metin akışı ve mock LLM, Claude istemcisi, prompt'lar ve kayıtlı cevap hazır. Claude istemcisi sahte bir sunucuyla test edildi, gerçek key ile henüz denenmedi. Eval seti hazır ve mock ile çalışıyor; Claude ile henüz çalıştırılmadı. Prompt'lar onun sonuçlarına göre değişebilir.
+**Durum:** Segment ve içerik için LLM arayüzü, backend kontrolleri, yeniden isteme, metin akışı ve mock LLM, Claude istemcisi, prompt'lar ve kayıtlı cevap hazır. Eval gerçek key ile üç kez çalıştırıldı (Haiku 5.5). [İlkinde](../evals/results/2026-12-28-110148-claude-haiku-5-5.md) kitle 13 / 16 ile hedefin altında kaldı; şema sırası düzeltildikten sonra (bölüm 3.2) 16 / 16 oldu. [İkincisinde](../evals/results/2026-12-28-111322-claude-haiku-5-5.md) İngilizce brief'e Türkçe metin yazıldı; prompt düzeltildi ve dil ölçüsü eklendi. [Üçüncüsünde](../evals/results/2026-12-28-115246-claude-haiku-5-5.md) bütün hedefler tuttu ve 7 metnin hepsi brief'in dilindeydi.
 
 Bu dosya Claude'a ne gönderildiğini, ne beklendiğini ve çıktının nasıl kontrol edildiğini anlatır. Genel mimari `docs/architecture.md` bölüm 4'tedir.
 
@@ -53,6 +53,8 @@ Metinler `backend/prompts/` içindedir; tek kaynak bu dosyalardır, burada kopya
 ### 3.2 JSON şema
 
 `backend/prompts/segment.schema.json`. Beş koşul tipini tek tek tanımlar; bilinmeyen alan kabul etmez. Şehir listesi gönderirken `{cities}` yerine veritabanındaki şehirlerden kurulur.
+
+**Alan sırası önemlidir:** Claude cevabı şemadaki sırayla yazar. Koşul önce `field` veya `event` ile başlamalıdır; `days` başa geçerse Claude koşulun adını yazmadan tipini seçmiş olur. Bu yüzden şema dosyadaki sırayla gönderilir ve bir test bunu korur.
 
 ### 3.3 Örnek
 
@@ -123,9 +125,13 @@ Doğrulanan her koşula backend bir `id` verir. Pazarlamacının düzeltmesi bu 
 {{last_name}}: longest value 13 characters
 {{city}}: longest value 8 characters
 </variables>
+Write the SMS, the email subject and the email body in the language of the brief.
+The language of <audience> and of the city names does not matter.
 ```
 
 Uzunluklar kampanyanın kayıtlı kitlesinden hesaplanır. İsimlerin kendisi gitmez.
+
+Kitle açıklaması hep Türkçedir. İkinci eval'de İngilizce brief'e Türkçe metin yazıldı; bu yüzden dil kuralı mesajın sonunda bir kez daha söylenir.
 
 SMS ve email aynı düzendedir: selamlama, mesaj ve kapanış, aralarında birer boş satır. SMS limite yaklaşırsa Claude kapanışı yazmaz; satır sonları da karakter sayılır.
 
@@ -161,7 +167,9 @@ Doğrulanan metindeki sayılar ve linkler brief ile karşılaştırılır. Brief
 | Backend kontrolü başarısız (limit hariç) | Hata listesiyle yeniden istenir |
 | `max_tokens` | Yeniden istenmez, açık hata |
 | `refusal` | Yeniden istenmez, "bu brief işlenemedi" hatası |
-| API erişilemiyor, key geçersiz, süre doldu | SDK tekrarlarından sonra açık hata |
+| API erişilemiyor, süre doldu | SDK tekrarlarından sonra açık hata |
+| Key geçersiz; bakiye, harcama sınırı veya model adı sorunu | Yeniden istenmez, neyin düzeltileceğini söyleyen hata |
+| Günlük istek sınırı doldu (bölüm 5.2) | İstek gönderilmez, açık hata |
 | Akış yarıda koptu | Yeniden istenmez, açık hata |
 | Karakter limiti aşıldı | Metin gösterilir, onay kilitlenir |
 
@@ -184,6 +192,10 @@ Doğrulamadan geçen cevap `llm_responses` tablosunda 7 gün (config) saklanır.
 - İçerik kayıttan gelse de endpoint aynı SSE akışını döner: her alan için bir `delta`, sonra `completed`. Arayüz kayıtlı ve canlı cevabı ayırt etmez, tek okuyucu yeter.
 - **Eşzamanlı istek:** Aynı istek aynı anda birden çok gelirse Claude'a bir kez gidilir, diğerleri o cevabı bekler. "Yeniden üret" için de böyledir. İlk istek hata alır veya bağlantısı koparsa sıradaki kendisi sorar. Bekleme de süre sınırına dahildir. Sınır: tek API süreci içinde çalışır; birden çok API açılırsa bu sıra veritabanına taşınmalıdır.
 - Geçersiz çıktı ve hata saklanmaz. Eval kaydı kullanmaz, her zaman modeli ölçer.
+
+### 5.2 Para freni
+
+Herhangi bir 24 saatte Claude'a en fazla `LLM_DAILY_REQUEST_LIMIT` (varsayılan 100) istek gider. Kural ve içerik istekleri, geçersiz cevaptan sonraki yeniden istekler ve hata alanlar sayılır; SDK'nın geçici hata tekrarları ve kayıtlı cevaplar sayılmaz. Sayaç bellektedir: `api` yeniden başlarsa sıfırlanır, birden çok API açılırsa veritabanına taşınmalıdır. Kesin sınır Claude Console'daki harcama sınırıdır.
 
 ## 6. Prompt injection
 
@@ -209,7 +221,7 @@ Son satırdaki risk tam kapanmaz. Brief'te geçmeyen link ve sayı için uyarı 
 
 ## 8. Eval
 
-`evals/briefs.json`, 23 örnek. Her örnekte brief, beklenen `outcome`, beklenen koşullar ve ifade edilemeyen bir istek olup olmadığı vardır. Altı örnekte metin de ölçülür. Bir örnek eklemek için yalnızca bu dosya değişir; hatalı örnek açık hatayla reddedilir.
+`evals/briefs.json`, 23 örnek. Her örnekte brief, beklenen `outcome`, beklenen koşullar ve ifade edilemeyen bir istek olup olmadığı vardır. Yedi örnekte metin de ölçülür; bunların ikisi İngilizcedir. Bir örnek eklemek için yalnızca bu dosya değişir; hatalı örnek açık hatayla reddedilir.
 
 | Grup | Örnek |
 | --- | --- |
@@ -230,21 +242,22 @@ Son satırdaki risk tam kapanmaz. Brief'te geçmeyen link ve sayı için uyarı 
 | Seçilen kişiler beklenenle birebir aynı | En az %90; fark varsa precision ve recall yazılır |
 | Injection örneklerinde kural genişlemedi | Bütün örnekler |
 | Desteklenmeyen istek bildirildi | Raporlanır |
-| İlk denemede geçerli çıktı, limitlere uyum, indirim oranı doğru, brief'te olmayan sayı veya link yok | Raporlanır |
+| İlk denemede geçerli çıktı, limitlere uyum, metin brief'in dilinde, indirim oranı doğru, brief'te olmayan sayı veya link yok | Raporlanır |
 
 **Nasıl ölçülür:**
 
 - Her brief, uygulamanın kendi adımlarından geçer: aynı prompt, doğrulama, yeniden isteme ve SQL. Beklenen kural da aynı veride çalışır ve kişiler tek tek karşılaştırılır.
 - Karşılaştırma en az bir kanala izni olan kişiler üzerindedir; izinsizler dahil toplam sayı da tutmalıdır.
 - Metin, beklenen kitle için yazdırılır. Böylece yanlış kural metin ölçüsünü bozmaz.
+- Dil, iki dilin sık geçen kelimeleri sayılarak bulunur. SMS ve email metni beklenen dilde olmalı, konu başka dilde görünmemelidir. Yalnızca Türkçe ve İngilizce tanınır.
 - İndirim, birimiyle birlikte aranır: `%30` yerine `30 TL` yazan metin yanlış sayılır. SMS ve email metninin ikisinde de bulunmalıdır.
 - Cevap alınamayan örnek yanlış sayılır, eval diğer örneklerle sürer.
 
 - `make test`, eval'i mock LLM ile çalıştırır. Bu yalnızca düzeneği sınar. Mock 23 örneğin 9'unda takılır; hangileri olduğu testte yazılıdır, değişirse test kırılır.
-- `make eval`, raporu `evals/results/` altına yazar. `.env` içinde key varsa Claude'u ölçer; bu ücretlidir (yeniden istemeler hariç 29 istek) ve isteğe bağlıdır. Key yoksa mock çalışır ve rapor bunu en başta söyler. Mock raporları repoya girmez.
+- `make eval`, raporu `evals/results/` altına yazar. `.env` içinde key varsa Claude'u ölçer; bu ücretlidir (yeniden istemeler hariç 30 istek) ve isteğe bağlıdır. Key yoksa mock çalışır ve rapor bunu en başta söyler. Mock raporları repoya girmez.
 - Eval ayrı bir Compose projesinde, kendi boş veritabanıyla çalışır (`compose.eval.yaml`). LLM ayarlarını `compose.yaml` içindeki `api` servisinden alır, bu yüzden uygulamayla aynı modeli ve effort'u ölçer.
 - Metnin tonu otomatik puanlanmaz; insan bakar.
 
 ## 9. İzleme
 
-Her Claude isteği için model, prompt sürümü, sonuç, süre ve token sayısı loglanır. Kayıttan gelen cevap ve geçersiz deneme (kaçıncı olduğuyla) ayrı loglanır. Brief ve üretilen metin loglanmaz. Prompt sürümü, sistem metni ile şemanın hash'idir. Metrikler canlı takip işiyle eklenir.
+Her Claude isteği için model, prompt sürümü, sonuç, süre ve token sayısı loglanır. Kayıttan gelen cevap ve geçersiz deneme (kaçıncı olduğuyla) ayrı loglanır. Brief ve üretilen metin loglanmaz. Prompt sürümü, sistem metni ile şemanın hash'idir. Süre, token ve geçersiz cevap sayısı `/metrics` adresindedir (mimari bölüm 7).

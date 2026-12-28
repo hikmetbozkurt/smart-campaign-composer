@@ -12,7 +12,8 @@ import (
 )
 
 // modelFailures belong to the result of a case. Every other error stops the eval.
-var modelFailures = []error{composer.ErrModelRefused, composer.ErrModelUnavailable, composer.ErrModelOutputInvalid}
+var modelFailures = []error{composer.ErrModelRefused, composer.ErrModelUnavailable, composer.ErrModelOutputInvalid,
+	composer.ErrModelKeyRejected, composer.ErrModelRequestRejected, composer.ErrModelLimitReached}
 
 // Evaluator runs every case through the same steps as the marketer, up to the approval.
 type Evaluator struct {
@@ -95,6 +96,7 @@ func (e *Evaluator) runContent(ctx context.Context, evalCase Case, expected camp
 	result.Texts = written.Content.Texts()
 	result.Limits = written.Content.CheckLimits(written.Channels, written.Recipients)
 	result.Warnings = written.Content.FindWarnings(evalCase.Brief, written.Channels)
+	result.HasWrongLanguage = !evalCase.Content.Language.isUsedIn(result.Texts)
 	if discount := evalCase.Content.Discount; discount != nil {
 		// A person may get only one of the two messages.
 		result.LacksDiscount = !discount.isIn(result.Texts.SMSBody) || !discount.isIn(result.Texts.EmailBody)

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"slices"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -25,9 +27,11 @@ type Settings struct {
 	// MaxTokens includes the thinking of the model.
 	MaxTokens int
 	// MaxRetries is for 429, 5xx and connection errors. The SDK waits between them.
-	MaxRetries    int
-	SegmentEffort string
-	ContentEffort string
+	MaxRetries int
+	// DailyRequestLimit is the most requests in any 24 hours.
+	DailyRequestLimit int
+	SegmentEffort     string
+	ContentEffort     string
 }
 
 // UsageRecorder adds up what the requests cost.
@@ -40,6 +44,7 @@ type UsageRecorder interface {
 type Model struct {
 	client   anthropic.Client
 	settings Settings
+	budget   *requestBudget
 	recorder UsageRecorder
 	logger   *slog.Logger
 }
@@ -53,7 +58,7 @@ func NewModel(settings Settings, recorder UsageRecorder, logger *slog.Logger) *M
 		option.WithBaseURL(settings.BaseURL),
 		option.WithMaxRetries(settings.MaxRetries),
 	)
-	return &Model{client: client, settings: settings, recorder: recorder, logger: logger}
+	return &Model{client: client, settings: settings, budget: newRequestBudget(settings.DailyRequestLimit, time.Now), recorder: recorder, logger: logger}
 }
 
 // IdentifySegment implements composer.SegmentModel.
@@ -65,6 +70,9 @@ func (m *Model) IdentifySegment(request composer.SegmentRequest) string {
 func (m *Model) ProposeSegment(ctx context.Context, request composer.SegmentRequest) ([]byte, error) {
 	params, err := m.newSegmentMessage(request)
 	if err != nil {
+		return nil, err
+	}
+	if err := m.budget.spend(); err != nil {
 		return nil, err
 	}
 	startedAt := time.Now()
@@ -94,6 +102,9 @@ func (m *Model) IdentifyContent(request composer.ContentRequest) string {
 func (m *Model) StreamContent(ctx context.Context, request composer.ContentRequest, onFragment func(fragment string)) error {
 	params, err := m.newContentMessage(request)
 	if err != nil {
+		return err
+	}
+	if err := m.budget.spend(); err != nil {
 		return err
 	}
 	startedAt := time.Now()
@@ -128,7 +139,25 @@ func (m *Model) reportFailure(ctx context.Context, call string, startedAt time.T
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	return fmt.Errorf("%w: %w", composer.ErrModelUnavailable, err)
+	return fmt.Errorf("%w: %w", classifyFailure(err), err)
+}
+
+// classifyFailure tells an error that passes by itself from one that a person must fix.
+// It never reads the message of the API: its wording can change.
+func classifyFailure(err error) error {
+	apiErr, isAPIError := errors.AsType[*anthropic.Error](err)
+	switch {
+	case !isAPIError:
+		return composer.ErrModelUnavailable
+	case apiErr.StatusCode == http.StatusUnauthorized, apiErr.StatusCode == http.StatusForbidden:
+		return composer.ErrModelKeyRejected
+	case apiErr.ErrorCode() == anthropic.ErrorCodeEnforcedSpendLimitReached,
+		// 402 is a billing problem. A spend limit of the account gives a 400, and an unknown model a 404.
+		slices.Contains([]int{http.StatusBadRequest, http.StatusPaymentRequired, http.StatusNotFound}, apiErr.StatusCode):
+		return composer.ErrModelRequestRejected
+	default:
+		return composer.ErrModelUnavailable
+	}
 }
 
 // checkAnswer decides by the stop reason whether the text may be read at all.

@@ -36,6 +36,8 @@ services:
       target: api
     environment:
       HTTP_ADDRESS: ":8080"
+      # Browsers may open the application only under these names: there is no login.
+      ALLOWED_HOSTS: localhost,127.0.0.1
       DATABASE_URL: postgres://composer:composer@postgres:5432/composer
       LOG_LEVEL: ${LOG_LEVEL:-info}
       READINESS_TIMEOUT: 2s
@@ -54,6 +56,8 @@ services:
       # For 429, 5xx and connection errors. LLM_MAX_ATTEMPTS is for invalid answers.
       LLM_MAX_RETRIES: 2
       LLM_MAX_ATTEMPTS: 3
+      # The spending brake: requests to Claude in any 24 hours. A campaign needs 2 to 6.
+      LLM_DAILY_REQUEST_LIMIT: ${LLM_DAILY_REQUEST_LIMIT:-100}
       # The nginx timeout in frontend/nginx.conf must stay longer.
       LLM_SEGMENT_TIMEOUT: 60s
       LLM_CONTENT_TIMEOUT: 120s

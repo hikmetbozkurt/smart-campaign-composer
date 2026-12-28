@@ -112,6 +112,7 @@ Değişken, fonksiyon, metot, parametre ve sabitlerde **camelCase** kullanılır
 | --- | --- |
 | Uygulamayı aç | `docker compose up --build` |
 | Bütün kontroller ve testler | `make test` |
+| LLM doğruluğunu ölç (`.env` içinde key varsa ücretlidir) | `make eval` |
 | Frontend kodunu biçimlendir | `frontend/` içinde `npm run format` |
 | Go kodunu biçimlendir | `backend/` içinde `gofmt -w .` |
 
@@ -246,6 +247,7 @@ Variables, functions, methods, parameters and constants use **camelCase**. Excep
 | --- | --- |
 | Start the application | `docker compose up --build` |
 | All checks and tests | `make test` |
+| Measure LLM accuracy (costs money when `.env` has a key) | `make eval` |
 | Format frontend code | `npm run format` in `frontend/` |
 | Format Go code | `gofmt -w .` in `backend/` |
 

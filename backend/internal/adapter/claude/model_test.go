@@ -6,6 +6,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/content"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/domain/segment"
 	"github.com/hikmetbozkurt/smart-campaign-composer/backend/internal/platform/fakeclaude"
+	"github.com/hikmetbozkurt/smart-campaign-composer/backend/prompts"
 )
 
 const (
@@ -25,12 +28,16 @@ const (
 )
 
 func newTestModel(server *fakeclaude.Server) *Model {
-	return NewModel(newTestSettings(server.URL), metrics.NewLLMRecorder(prometheus.NewRegistry()), slog.New(slog.DiscardHandler))
+	return newModelWith(newTestSettings(server.URL))
+}
+
+func newModelWith(settings Settings) *Model {
+	return NewModel(settings, metrics.NewLLMRecorder(prometheus.NewRegistry()), slog.New(slog.DiscardHandler))
 }
 
 func newTestSettings(baseURL string) Settings {
 	return Settings{APIKey: "test-key", BaseURL: baseURL, Model: "test-model", MaxTokens: 1000,
-		MaxRetries: maxRetries, SegmentEffort: "medium", ContentEffort: "low"}
+		MaxRetries: maxRetries, DailyRequestLimit: 100, SegmentEffort: "medium", ContentEffort: "low"}
 }
 
 func newSegmentRequest() composer.SegmentRequest {
@@ -84,7 +91,9 @@ func TestStreamContentSendsLengthsAndNoNames(t *testing.T) {
 	sent := server.Requests()[0]
 	const expectedText = "<brief>\n{audience} için %30\n</brief>\n<audience>Şehir: İzmir.</audience>\n<variables>\n" +
 		"{{first_name}}: longest value 4 characters\n{{last_name}}: longest value 4 characters\n" +
-		"{{city}}: longest value 5 characters\n</variables>\n"
+		"{{city}}: longest value 5 characters\n</variables>\n" +
+		"Write the SMS, the email subject and the email body in the language of the brief.\n" +
+		"The language of <audience> and of the city names does not matter.\n"
 	if text := sent.Messages[0].Content[0].Text; text != expectedText || !sent.IsStream || sent.OutputConfig.Effort != "low" {
 		t.Errorf("request = %s", sent.Body)
 	}
@@ -149,16 +158,27 @@ func TestTemporaryErrorsAreRepeated(t *testing.T) {
 }
 
 func TestLastingErrorsAreReported(t *testing.T) {
-	expectedRequests := map[int]int{
-		http.StatusTooManyRequests: maxRetries + 1, http.StatusServiceUnavailable: maxRetries + 1,
-		http.StatusUnauthorized: 1, http.StatusBadRequest: 1,
+	testCases := []struct {
+		httpStatus, requestCount int
+		errorCode                string
+		expected                 error
+	}{
+		{http.StatusTooManyRequests, maxRetries + 1, "", composer.ErrModelUnavailable},
+		{http.StatusServiceUnavailable, maxRetries + 1, "", composer.ErrModelUnavailable},
+		{http.StatusUnauthorized, 1, "", composer.ErrModelKeyRejected},
+		{http.StatusForbidden, 1, "", composer.ErrModelKeyRejected},
+		{http.StatusBadRequest, 1, "", composer.ErrModelRequestRejected},
+		{http.StatusPaymentRequired, 1, "", composer.ErrModelRequestRejected},
+		{http.StatusNotFound, 1, "", composer.ErrModelRequestRejected},
+		// The monthly limit of the account looks like a rate limit, except for its code.
+		{http.StatusTooManyRequests, maxRetries + 1, "enforced_spend_limit_reached", composer.ErrModelRequestRejected},
 	}
-	for httpStatus, requestCount := range expectedRequests {
-		ask(t, requestCount, func(t *testing.T, err error) {
-			if !errors.Is(err, composer.ErrModelUnavailable) || strings.Contains(err.Error(), "test-key") {
-				t.Errorf("status %d: error = %v", httpStatus, err)
+	for _, testCase := range testCases {
+		ask(t, testCase.requestCount, func(t *testing.T, err error) {
+			if !errors.Is(err, testCase.expected) || strings.Contains(err.Error(), "test-key") {
+				t.Errorf("status %d %s: error = %v, want %v", testCase.httpStatus, testCase.errorCode, err, testCase.expected)
 			}
-		}, fakeclaude.Reply{HTTPStatus: httpStatus})
+		}, fakeclaude.Reply{HTTPStatus: testCase.httpStatus, ErrorCode: testCase.errorCode})
 	}
 }
 
@@ -213,6 +233,21 @@ func TestKeyChangesWithEverythingThatShapesTheAnswer(t *testing.T) {
 	params.System[0].Text += "."
 	if identify(params, nil) == original {
 		t.Error("another prompt has the same key")
+	}
+}
+
+// Claude answers in the order of the schema. When a condition began with "days", it could no longer name
+// the registration or the cart, and the first eval with a real key got "city" and "purchaseCount" instead.
+func TestSegmentSchemaKeepsTheOrderOfTheFile(t *testing.T) {
+	server := fakeclaude.Start(t, fakeclaude.Reply{Text: ruleAnswer, StopReason: fakeclaude.StopEndTurn})
+	if _, err := newTestModel(server).ProposeSegment(t.Context(), newSegmentRequest()); err != nil {
+		t.Fatalf("ProposeSegment: %v", err)
+	}
+	propertyName := regexp.MustCompile(`"(outcome|conditions|field|event|operator|subsequentEvent|values?|days|phrases|campaignName)":`)
+	expected := propertyName.FindAllString(regexp.MustCompile(`\s`).ReplaceAllString(prompts.SegmentSchema, ""), -1)
+	sent := propertyName.FindAllString(string(server.Requests()[0].OutputConfig.Format.Schema), -1)
+	if len(expected) == 0 || !slices.Equal(sent, expected) {
+		t.Errorf("properties are sent in the order %q, want %q", sent, expected)
 	}
 }
 

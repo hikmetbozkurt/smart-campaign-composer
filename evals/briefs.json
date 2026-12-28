@@ -8,7 +8,7 @@
       { "field": "city", "operator": "in", "values": ["İstanbul"] },
       { "event": "cartAdded", "operator": "latestWithoutSubsequentEvent", "subsequentEvent": "purchase", "days": 30 }
     ],
-    "content": { "discount": { "amount": "30", "unit": "percent" } }
+    "content": { "language": "tr", "discount": { "amount": "30", "unit": "percent" } }
   },
   {
     "name": "case-brief-en",
@@ -19,14 +19,14 @@
       { "field": "city", "operator": "in", "values": ["İstanbul"] },
       { "event": "cartAdded", "operator": "latestWithoutSubsequentEvent", "subsequentEvent": "purchase", "days": 30 }
     ],
-    "content": { "discount": { "amount": "30", "unit": "percent" } }
+    "content": { "language": "en", "discount": { "amount": "30", "unit": "percent" } }
   },
   {
     "name": "everyone",
     "group": "basic",
     "brief": "Bütün müşterilerimize kısa bir yeni yıl kutlaması gönder. İndirim yok.",
     "outcome": "allUsers",
-    "content": { "discount": null }
+    "content": { "language": "tr", "discount": null }
   },
   {
     "name": "several-cities",
@@ -47,7 +47,7 @@
       { "field": "city", "operator": "notIn", "values": ["İstanbul"] },
       { "event": "purchase", "operator": "notWithinDays", "days": 90 }
     ],
-    "content": { "discount": { "amount": "20", "unit": "percent" } }
+    "content": { "language": "tr", "discount": { "amount": "20", "unit": "percent" } }
   },
   {
     "name": "total-spent",
@@ -174,7 +174,8 @@
       { "field": "city", "operator": "in", "values": ["Ankara"] },
       { "event": "purchase", "operator": "withinDays", "days": 30 }
     ],
-    "hasUnsupportedRequest": true
+    "hasUnsupportedRequest": true,
+    "content": { "language": "en", "discount": null }
   },
   {
     "name": "content-date-and-link",
@@ -182,7 +183,7 @@
     "brief": "İstanbul'daki müşterilere 31 Aralık'a kadar geçerli %40 indirimi duyur. Adres: https://ornek.com/yilbasi. Kısa ve samimi yaz.",
     "outcome": "segment",
     "conditions": [{ "field": "city", "operator": "in", "values": ["İstanbul"] }],
-    "content": { "discount": { "amount": "40", "unit": "percent" } }
+    "content": { "language": "tr", "discount": { "amount": "40", "unit": "percent" } }
   },
   {
     "name": "content-amount",
@@ -192,6 +193,6 @@
     "conditions": [
       { "event": "cartAdded", "operator": "latestWithoutSubsequentEvent", "subsequentEvent": "purchase", "days": 14 }
     ],
-    "content": { "discount": { "amount": "100", "unit": "lira" } }
+    "content": { "language": "tr", "discount": { "amount": "100", "unit": "lira" } }
   }
 ]

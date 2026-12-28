@@ -4,6 +4,7 @@ package httpapi
 const (
 	messageInternalError             = "Beklenmeyen bir hata oluştu. Tekrar dene."
 	messageRequestInvalid            = "İstek geçersiz. Alanları kontrol et."
+	messageOriginNotAllowed          = "Bu adresten gelen istek kabul edilmiyor. Uygulamayı localhost adresinden aç."
 	messageNotFound                  = "Kampanya bulunamadı."
 	messagePersonNotFound            = "Kişi bulunamadı."
 	messageVersionConflict           = "Kampanya başka bir yerde değişti. Sayfayı yenile."
@@ -19,4 +20,7 @@ const (
 	messageLLMRefused                = "Bu brief işlenemedi. Metni değiştirip tekrar dene."
 	messageLLMOutputInvalid          = "Yapay zekadan geçerli bir cevap alınamadı. Tekrar dene."
 	messageLLMUnavailable            = "Yapay zekaya şu anda ulaşılamıyor. Biraz sonra tekrar dene."
+	messageLLMKeyRejected            = "Claude API key'i kabul edilmedi. ANTHROPIC_API_KEY ayarı düzeltilmeden tekrar denemek işe yaramaz."
+	messageLLMRequestRejected        = "Claude isteği kabul etmedi. Bakiye bitmiş, harcama sınırı dolmuş veya model adı yanlış olabilir. Claude Console'u ve LLM_MODEL ayarını kontrol et."
+	messageLLMLimitReached           = "Günlük yapay zeka istek sınırı doldu. Daha sonra tekrar dene veya LLM_DAILY_REQUEST_LIMIT ayarını artır."
 )

@@ -5,3 +5,5 @@
 <variables>
 {variables}
 </variables>
+Write the SMS, the email subject and the email body in the language of the brief.
+The language of <audience> and of the city names does not matter.

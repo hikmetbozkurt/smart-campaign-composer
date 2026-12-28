@@ -420,7 +420,7 @@ Bu tasarım birkaç bin alıcı ve saniyede 200 mesaj içindir. Büyürse sıray
 
 ## 12. Kapsam dışı ve bilinen sınırlar
 
-- **Giriş ve yetki yok.** Case istemiyor; portlar yalnızca `127.0.0.1` üzerinde açılır. Gerçek üründe onaylayan kişi kaydedilmelidir.
+- **Giriş ve yetki yok.** Case istemiyor; portlar yalnızca `127.0.0.1` üzerinde açılır. Başka bir sitenin, kullanıcının tarayıcısı üzerinden istek göndermesini `api` engeller: adres `ALLOWED_HOSTS` içinde olmalı, istek aynı siteden gelmelidir. Gerçek üründe onaylayan kişi kaydedilmelidir.
 - **SMS parçaları:** `ş`, `ğ`, `ı` gibi harfler gerçek operatörde mesajı UCS-2'ye çevirir ve tek SMS 70 karaktere iner. Case 160 karakter dediği için kural 160'tır.
 - **Model değişirse** parametreleri, fiyatı ve Anthropic'in veri saklama şartı yeniden kontrol edilir. Örneğin Opus 5.6, 30 günlük veri saklama ister.
 - **Bonuslar:** Zamanlanmış gönderim çekirdek akış bitince yapılır. A/B varyantları ve dile göre içerik kapsam dışıdır.

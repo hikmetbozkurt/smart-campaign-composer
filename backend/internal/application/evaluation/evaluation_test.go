@@ -20,8 +20,9 @@ func TestParseCasesRefusesMistakes(t *testing.T) {
 		"unknown group":            `[{"name": "a", "group": "other"}]`,
 		"misspelled field":         `[{"name": "a", "group": "basic", "outcom": "segment"}]`,
 		"content without audience": `[` + strings.Replace(valid, `}`, `, "content": {}}`, 1) + `]`,
-		"unknown discount unit":    `[{"name": "a", "group": "content", "outcome": "allUsers", "content": {"discount": {"amount": "30", "unit": "euro"}}}]`,
-		"discount without amount":  `[{"name": "a", "group": "content", "outcome": "allUsers", "content": {"discount": {"unit": "percent"}}}]`,
+		"unknown discount unit":    `[{"name": "a", "group": "content", "outcome": "allUsers", "content": {"language": "tr", "discount": {"amount": "30", "unit": "euro"}}}]`,
+		"discount without amount":  `[{"name": "a", "group": "content", "outcome": "allUsers", "content": {"language": "tr", "discount": {"unit": "percent"}}}]`,
+		"content without language": `[{"name": "a", "group": "content", "outcome": "allUsers", "content": {}}]`,
 	} {
 		if _, err := ParseCases([]byte(casesJSON)); err == nil {
 			t.Errorf("%s: ParseCases accepted %s", name, casesJSON)
@@ -96,6 +97,46 @@ func TestDiscountNeedsItsUnit(t *testing.T) {
 	for _, testCase := range testCases {
 		if isFound := testCase.discount.isIn(testCase.text); isFound != testCase.isFound {
 			t.Errorf("%s in %q = %t, want %t", testCase.discount, testCase.text, isFound, testCase.isFound)
+		}
+	}
+}
+
+// The first two pairs are answers of Claude to the same English brief (evals/results, 2026-12-28).
+func TestLanguageOfTheTexts(t *testing.T) {
+	english := content.Texts{
+		SMSBody:      "Hi {{first_name}},\n\nThe items in your cart are waiting for you. Get 30% off them now!\n\nSee you soon",
+		EmailSubject: "Your cart is waiting: 30% off inside",
+		EmailBody:    "Hi {{first_name}},\n\nYou added items to your cart recently but haven't checked out yet.\n\nSee you soon!",
+	}
+	turkish := content.Texts{
+		SMSBody:      "Merhaba {{first_name}}, sepetinizde ürünler sizi bekliyor. Şimdi %30 indirimle alışverişi tamamlayın!",
+		EmailSubject: "Sepetinizdeki ürünler sizi bekliyor: %30 indirim",
+		EmailBody:    "Merhaba {{first_name}},\n\nOnları sizin için ayırdık ve şimdi %30 indirim sizi bekliyor.",
+	}
+	withSubject := func(texts content.Texts, subject string) content.Texts {
+		texts.EmailSubject = subject
+		return texts
+	}
+	withEmailBody := func(texts content.Texts, body string) content.Texts {
+		texts.EmailBody = body
+		return texts
+	}
+	testCases := []struct {
+		name                 string
+		texts                content.Texts
+		isEnglish, isTurkish bool
+	}{
+		{"English", english, true, false},
+		{"Turkish", turkish, false, true},
+		{"English with a Turkish city", withSubject(english, "İstanbul, %40"), true, false},
+		{"Turkish subject", withSubject(english, turkish.EmailSubject), false, false},
+		{"Turkish email", withEmailBody(english, turkish.EmailBody), false, false},
+		{"neither", withEmailBody(english, "Bonjour"), false, false},
+	}
+	for _, testCase := range testCases {
+		isEnglish, isTurkish := LanguageEnglish.isUsedIn(testCase.texts), LanguageTurkish.isUsedIn(testCase.texts)
+		if isEnglish != testCase.isEnglish || isTurkish != testCase.isTurkish {
+			t.Errorf("%s: English %t, Turkish %t", testCase.name, isEnglish, isTurkish)
 		}
 	}
 }

@@ -75,7 +75,7 @@ func serve(ctx context.Context, settings config.Config, logger *slog.Logger, lis
 	httpapi.NewCampaignHandler(service, logger).RegisterRoutes(mux)
 	httpapi.NewTrackingHandler(tracker, settings.ProgressInterval, ctx.Done(), logger).RegisterRoutes(mux)
 	logger.Info("api started", "address", listener.Addr().String(), "llmMode", llmMode, "llmModel", llmModel)
-	return httpserver.Serve(ctx, listener, mux, settings.ShutdownTimeout, logger)
+	return httpserver.Serve(ctx, listener, httpapi.AllowOnlyOwnPages(settings.AllowedHosts, logger, mux), settings.ShutdownTimeout, logger)
 }
 
 type languageModel interface {

@@ -16,7 +16,9 @@ var efforts = []string{"low", "medium", "high", "xhigh", "max"}
 
 // Config holds every setting the api process needs.
 type Config struct {
-	HTTPAddress      string
+	HTTPAddress string
+	// AllowedHosts are the names, without a port, under which a browser may open the application.
+	AllowedHosts     []string
 	DatabaseURL      string
 	LogLevel         slog.Level
 	ReadinessTimeout time.Duration
@@ -44,9 +46,11 @@ type ClaudeConfig struct {
 	Model     string
 	MaxTokens int
 	// MaxRetries is for requests that fail for a moment, not for invalid answers.
-	MaxRetries    int
-	SegmentEffort string
-	ContentEffort string
+	MaxRetries int
+	// DailyRequestLimit stops the spending: it is the most requests in any 24 hours.
+	DailyRequestLimit int
+	SegmentEffort     string
+	ContentEffort     string
 }
 
 // SetupConfig holds every setting the setup process needs.
@@ -124,6 +128,7 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 	reader := envReader{lookupEnv: lookupEnv}
 	config := Config{
 		HTTPAddress:           reader.readString("HTTP_ADDRESS"),
+		AllowedHosts:          reader.readList("ALLOWED_HOSTS"),
 		DatabaseURL:           reader.readString("DATABASE_URL"),
 		LogLevel:              reader.readLogLevel("LOG_LEVEL"),
 		ReadinessTimeout:      reader.readPositiveDuration("READINESS_TIMEOUT"),
@@ -135,13 +140,14 @@ func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 		LLMContentTimeout:     reader.readPositiveDuration("LLM_CONTENT_TIMEOUT"),
 		LLMAnswerLifetime:     reader.readPositiveDuration("LLM_ANSWER_LIFETIME"),
 		Claude: ClaudeConfig{
-			APIKey:        reader.readOptionalString("ANTHROPIC_API_KEY"),
-			BaseURL:       reader.readString("ANTHROPIC_BASE_URL"),
-			Model:         reader.readString("LLM_MODEL"),
-			MaxTokens:     reader.readPositiveInteger("LLM_MAX_TOKENS"),
-			MaxRetries:    reader.readPositiveInteger("LLM_MAX_RETRIES"),
-			SegmentEffort: reader.readEffort("LLM_SEGMENT_EFFORT"),
-			ContentEffort: reader.readEffort("LLM_CONTENT_EFFORT"),
+			APIKey:            reader.readOptionalString("ANTHROPIC_API_KEY"),
+			BaseURL:           reader.readString("ANTHROPIC_BASE_URL"),
+			Model:             reader.readString("LLM_MODEL"),
+			MaxTokens:         reader.readPositiveInteger("LLM_MAX_TOKENS"),
+			MaxRetries:        reader.readPositiveInteger("LLM_MAX_RETRIES"),
+			DailyRequestLimit: reader.readPositiveInteger("LLM_DAILY_REQUEST_LIMIT"),
+			SegmentEffort:     reader.readEffort("LLM_SEGMENT_EFFORT"),
+			ContentEffort:     reader.readEffort("LLM_CONTENT_EFFORT"),
 		},
 		MockLLMFragmentDelay: reader.readPositiveDuration("MOCK_LLM_FRAGMENT_DELAY"),
 	}
@@ -247,6 +253,11 @@ func (r *envReader) readString(name string) string {
 		r.problems = append(r.problems, fmt.Errorf("%s is required", name))
 	}
 	return value
+}
+
+// readList reads values that are separated by commas.
+func (r *envReader) readList(name string) []string {
+	return strings.FieldsFunc(r.readString(name), func(character rune) bool { return character == ',' || character == ' ' })
 }
 
 // readOptionalString ignores spaces: a key that was pasted with a line break still works.

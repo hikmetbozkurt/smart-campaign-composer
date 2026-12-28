@@ -123,7 +123,7 @@ Claude yalnızca öneri üretir; veritabanına, müşteri verisine ve gönderime
 | `postgres`     | Kalıcı veri, kuyruk ve hız sınırı                                            | Yok                |
 | `setup`        | Migration ve seed'i çalıştırır, kapanır                                      | Yok                |
 
-Portlar yalnızca `127.0.0.1` üzerinde açılır.
+Portlar yalnızca `127.0.0.1` üzerinde açılır. API, başka bir web sitesinden veya `localhost` dışında bir adla gelen isteği reddeder.
 
 ### Güvenceler
 
@@ -158,13 +158,14 @@ ai-sessions/      AI oturum kayıtları
 
 Değiştirmek istediğin bir şey varsa `.env.example` dosyasını `.env` adıyla kopyala.
 
-| Değişken            | Varsayılan         | Anlamı                                 |
-| ------------------- | ------------------ | -------------------------------------- |
-| `ANTHROPIC_API_KEY` | boş                | Boşsa mock LLM, doluysa Claude çalışır |
-| `LLM_MODEL`         | `claude-haiku-5-5` | Claude modeli                          |
-| `WEB_PORT`          | `8080`             | Arayüzün portu                         |
-| `API_PORT`          | `8081`             | API'nin portu                          |
-| `LOG_LEVEL`         | `info`             | `debug`, `info`, `warn` veya `error`   |
+| Değişken                  | Varsayılan         | Anlamı                                      |
+| ------------------------- | ------------------ | ------------------------------------------- |
+| `ANTHROPIC_API_KEY`       | boş                | Boşsa mock LLM, doluysa Claude çalışır      |
+| `LLM_MODEL`               | `claude-haiku-5-5` | Claude modeli                               |
+| `LLM_DAILY_REQUEST_LIMIT` | `100`              | 24 saatte Claude'a gidebilecek en çok istek |
+| `WEB_PORT`                | `8080`             | Arayüzün portu                              |
+| `API_PORT`                | `8081`             | API'nin portu                               |
+| `LOG_LEVEL`               | `info`             | `debug`, `info`, `warn` veya `error`        |
 
 Hız, deneme sayısı, bekleme süreleri ve mock provider'ın hata oranları [compose.yaml](compose.yaml) içindedir.
 
@@ -173,10 +174,11 @@ Hız, deneme sayısı, bekleme süreleri ve mock provider'ın hata oranları [co
 `.env` içine `ANTHROPIC_API_KEY` değerini yaz ve `docker compose up --build` ile yeniden aç.
 
 - Her üretim ücretlidir. Aynı brief 7 gün içinde yeni bir kampanyada tekrar gelirse kayıtlı cevap kullanılır; "yeniden üret" her zaman yeni cevap alır.
-- Claude hata verirse API açık hata döner, mock LLM'e geçmez.
+- **Para freni:** 24 saatte en fazla 100 istek gider (bir kampanya 2-6 istek). Sayaç bellektedir, `api` yeniden başlarsa sıfırlanır. Kesin sınır için Claude Console'da harcama sınırı koy.
+- Claude hata verirse API açık hata döner, mock LLM'e geçmez. Yanlış key ve biten bakiye ayrı mesaj verir.
 
 > [!IMPORTANT]
-> Claude bağlantısı sahte bir sunucuya karşı test edildi, gerçek key ile henüz denenmedi.
+> Gerçek key ile eval çalıştırıldı ([sonuç](#eval)). 28 Aralık 2026'da Haiku 5.5 ile bir kampanya da baştan sona denendi: 3.787 SMS ve 4.249 e-postanın hepsi gitti.
 
 ## Kullanım
 
@@ -344,6 +346,16 @@ make eval
 
 Çalışan uygulamaya ve verisine dokunmaz. Ölçüler ve hedefler [docs/llm-design.md](docs/llm-design.md) bölüm 8'dedir.
 
+### Claude Haiku 5.5 sonucu
+
+28 Aralık 2026. Son raporun tamamı: [evals/results/2026-12-28-115246-claude-haiku-5-5.md](evals/results/2026-12-28-115246-claude-haiku-5-5.md)
+
+![Eval raporunun özet tablosu: outcome 23 / 23, seçilen kişiler 16 / 16, injection 3 / 3, metnin dili 7 / 7, bütün hedefler tuttu](docs/images/eval-raporu.png)
+
+- **İlk ölçümde kitle hedefi tutmadı:** 16 kitlenin 3'ü yanlıştı ([rapor](evals/results/2026-12-28-110148-claude-haiku-5-5.md)). JSON şemanın alanları Claude'a dosyadaki sırayla değil, alfabetik gidiyordu. Sıra düzeltilince 16 kitlenin hepsi doğru çıktı.
+- **İkinci ölçümde İngilizce brief'e Türkçe metin yazıldı** ([rapor](evals/results/2026-12-28-111322-claude-haiku-5-5.md)). Dil o zaman ölçülmüyordu, metin okununca fark edildi. Prompt düzeltildi ve dil ölçüsü eklendi; üçüncü ölçümde 7 metnin hepsi brief'in dilindeydi.
+- **Sınır:** Şema düzeltmesinden sonra iki, dil düzeltmesinden sonra tek ölçüm yapıldı; metni ölçülen yalnızca iki İngilizce brief var. Model her seferinde aynı cevabı vermeyebilir. Yanlış ama geçerli bir kuralı doğrulama yakalamaz; kitleyi onaydan önce insan kontrol etmelidir.
+
 <details>
 <summary><b><code>make</code> yoksa</b></summary>
 
@@ -368,7 +380,7 @@ docker compose -p smart-campaign-composer-eval -f compose.yaml -f compose.eval.y
 | CI (bonus)                                                      | Hazır                                     |
 | Zamanlanmış gönderim ve iptal (bonus)                           | Henüz yok; onaylanan kampanya hemen gider |
 | A/B varyantları ve dile göre içerik (bonus)                     | Kapsam dışı                               |
-| Gerçek Claude ile deneme ve eval sonucu                         | Henüz yapılmadı                           |
+| Gerçek Claude ile eval                                          | Üç ölçüm, 23 brief; sonuncusu temiz       |
 | Firefox ve Safari                                               | Denenmedi; testler Chromium ile çalışır   |
 | Giriş ve yetki                                                  | Yok                                       |
 
@@ -390,4 +402,4 @@ Diğer sınırlar [docs/architecture.md](docs/architecture.md) bölüm 12'dedir.
 | [CLAUDE.md](CLAUDE.md)                       | Kod yazan ajanın kuralları          |
 | [ai-sessions/](ai-sessions/)                 | AI oturum kayıtları                 |
 
-`docs/reviews/`, `.codex/` ve `.agents/`, salt okunur AI reviewer'ların tanımı ve engelleridir.
+`docs/reviews/` salt okunur AI reviewer'ların tanımıdır. `.codex/` Astra'nın teknik engelidir; `.agents/` içindeki Carbon engeli şu an kapalıdır.
