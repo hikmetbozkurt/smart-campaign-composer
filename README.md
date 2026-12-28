@@ -14,8 +14,8 @@
 
 Pazarlamacının doğal dille yazdığı kampanya isteğini (brief) hedef kitleye, SMS ve e-posta metnine çeviren; insan onayından sonra gönderen ve durumu canlı gösteren uygulama.
 
-| 1. Brief | 2. Kitle ve metin | 3. Onay | 4. Gönderim | 5. Canlı takip |
-| :---: | :---: | :---: | :---: | :---: |
+|     1. Brief      |      2. Kitle ve metin       |          3. Onay          |         4. Gönderim         |         5. Canlı takip         |
+| :---------------: | :--------------------------: | :-----------------------: | :-------------------------: | :----------------------------: |
 | İsteğini yazarsın | LLM önerir, backend doğrular | İnsan düzenler ve onaylar | Worker'lar kuyruktan yollar | Sayılar saniyede bir yenilenir |
 
 > [!NOTE]
@@ -51,17 +51,17 @@ docker compose up --build
 
 Sonra <http://localhost:8080> adresini aç, bir örnek brief seç ve **Kitleyi ve metinleri üret** düğmesine bas.
 
-| Adres | Ne var |
-| --- | --- |
-| <http://localhost:8080> | Arayüz |
-| <http://localhost:8081/readyz> | API hazır mı, veritabanına ulaşıyor mu |
-| <http://localhost:8081/api/system> | Hangi LLM çalışıyor: mock veya Claude |
+| Adres                              | Ne var                                 |
+| ---------------------------------- | -------------------------------------- |
+| <http://localhost:8080>            | Arayüz                                 |
+| <http://localhost:8081/readyz>     | API hazır mı, veritabanına ulaşıyor mu |
+| <http://localhost:8081/api/system> | Hangi LLM çalışıyor: mock veya Claude  |
 
 İlk açılışta `setup` servisi tabloları kurar, 5.000 sahte kullanıcı ekler ve kapanır. Sonraki açılışlarda yalnızca eksik migration'lar çalışır, veri çoğalmaz.
 
-| İş | Komut |
-| --- | --- |
-| Kapat, veriyi koru | `docker compose down` |
+| İş                   | Komut                    |
+| -------------------- | ------------------------ |
+| Kapat, veriyi koru   | `docker compose down`    |
 | Kapat, veriyi de sil | `docker compose down -v` |
 
 > [!TIP]
@@ -114,27 +114,27 @@ Claude yalnızca öneri üretir; veritabanına, müşteri verisine ve gönderime
 
 ### Servisler
 
-| Servis | Görevi | Dışarıya açık port |
-| --- | --- | --- |
-| `web` | Vue dosyalarını sunar, `/api` isteklerini iletir | 8080 |
-| `api` | Kampanya, LLM üretimi, doğrulama, önizleme, onay, canlı durum | 8081 |
-| `worker` × 2 | Kuyruktan alır, izni kontrol eder, hız sınırına uyar, gönderir, tekrar dener | Yok |
-| `mockprovider` | SMS ve e-posta servisini taklit eder | Yok |
-| `postgres` | Kalıcı veri, kuyruk ve hız sınırı | Yok |
-| `setup` | Migration ve seed'i çalıştırır, kapanır | Yok |
+| Servis         | Görevi                                                                       | Dışarıya açık port |
+| -------------- | ---------------------------------------------------------------------------- | ------------------ |
+| `web`          | Vue dosyalarını sunar, `/api` isteklerini iletir                             | 8080               |
+| `api`          | Kampanya, LLM üretimi, doğrulama, önizleme, onay, canlı durum                | 8081               |
+| `worker` × 2   | Kuyruktan alır, izni kontrol eder, hız sınırına uyar, gönderir, tekrar dener | Yok                |
+| `mockprovider` | SMS ve e-posta servisini taklit eder                                         | Yok                |
+| `postgres`     | Kalıcı veri, kuyruk ve hız sınırı                                            | Yok                |
+| `setup`        | Migration ve seed'i çalıştırır, kapanır                                      | Yok                |
 
 Portlar yalnızca `127.0.0.1` üzerinde açılır.
 
 ### Güvenceler
 
-| Konu | Nasıl sağlanır |
-| --- | --- |
-| LLM çıktısı | Yapılandırılmış JSON'dur ve backend'de doğrulanır. Segment kuralı kapalı bir listeden parametreli SQL'e çevrilir, LLM SQL yazmaz |
-| İnsan onayı | Backend uygular. Kişiselleştirme sonrası tek alıcıda bile limit aşılırsa (SMS 160, e-posta konusu 80 karakter) onay reddedilir |
-| İzin | Onayda ve her denemede, mesaj çıkmadan hemen önce kontrol edilir |
-| Tek gönderim | Veritabanında unique kısıt, worker'da süreli kilit, provider'da `Idempotency-Key` |
-| Hız sınırı | Kanal başına saniyede 90 mesaj, bütün worker'lar için ortak. 429 gelince kanal durur |
-| Retry | Geçici hatada artan bekleme ve jitter ile en fazla 5 deneme. Sonucu öğrenilemeyen mesaj "başarısız" değil "belirsiz" sayılır |
+| Konu         | Nasıl sağlanır                                                                                                                   |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| LLM çıktısı  | Yapılandırılmış JSON'dur ve backend'de doğrulanır. Segment kuralı kapalı bir listeden parametreli SQL'e çevrilir, LLM SQL yazmaz |
+| İnsan onayı  | Backend uygular. Kişiselleştirme sonrası tek alıcıda bile limit aşılırsa (SMS 160, e-posta konusu 80 karakter) onay reddedilir   |
+| İzin         | Onayda ve her denemede, mesaj çıkmadan hemen önce kontrol edilir                                                                 |
+| Tek gönderim | Veritabanında unique kısıt, worker'da süreli kilit, provider'da `Idempotency-Key`                                                |
+| Hız sınırı   | Kanal başına saniyede 90 mesaj, bütün worker'lar için ortak. 429 gelince kanal durur                                             |
+| Retry        | Geçici hatada artan bekleme ve jitter ile en fazla 5 deneme. Sonucu öğrenilemeyen mesaj "başarısız" değil "belirsiz" sayılır     |
 
 Ayrıntılar ve kalan riskler [docs/architecture.md](docs/architecture.md), kararların nedenleri [DECISIONS.md](DECISIONS.md) içindedir.
 
@@ -158,13 +158,13 @@ ai-sessions/      AI oturum kayıtları
 
 Değiştirmek istediğin bir şey varsa `.env.example` dosyasını `.env` adıyla kopyala.
 
-| Değişken | Varsayılan | Anlamı |
-| --- | --- | --- |
-| `ANTHROPIC_API_KEY` | boş | Boşsa mock LLM, doluysa Claude çalışır |
-| `LLM_MODEL` | `claude-haiku-5-5` | Claude modeli |
-| `WEB_PORT` | `8080` | Arayüzün portu |
-| `API_PORT` | `8081` | API'nin portu |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` veya `error` |
+| Değişken            | Varsayılan         | Anlamı                                 |
+| ------------------- | ------------------ | -------------------------------------- |
+| `ANTHROPIC_API_KEY` | boş                | Boşsa mock LLM, doluysa Claude çalışır |
+| `LLM_MODEL`         | `claude-haiku-5-5` | Claude modeli                          |
+| `WEB_PORT`          | `8080`             | Arayüzün portu                         |
+| `API_PORT`          | `8081`             | API'nin portu                          |
+| `LOG_LEVEL`         | `info`             | `debug`, `info`, `warn` veya `error`   |
 
 Hız, deneme sayısı, bekleme süreleri ve mock provider'ın hata oranları [compose.yaml](compose.yaml) içindedir.
 
@@ -191,18 +191,18 @@ Bütün endpoint'ler [docs/api.md](docs/api.md) içindedir. Baştan sona bir kam
 
 Adresler `http://localhost:8081` ile başlar. `{id}` ilk yanıttadır.
 
-| Adım | İstek | Gövde |
-| --- | --- | --- |
-| Kampanya oluştur | `POST /api/campaigns` | `{ "brief": "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder." }` |
-| Kitleyi üret | `POST /api/campaigns/{id}/segment` | `{ "version": 1 }` |
-| Kitleyi yenile | `POST /api/campaigns/{id}/audience` | `{ "version": 2 }` |
-| Metinleri üret | `POST /api/campaigns/{id}/content` | `{ "version": 3 }` |
-| Metni düzenle | `PUT /api/campaigns/{id}/content` | `{ "version": 4, "smsBody": "Merhaba {{first_name}}", "emailSubject": "Konu", "emailBody": "Metin" }` |
-| Kanal seç | `PUT /api/campaigns/{id}/channels` | `{ "version": 5, "channels": ["sms"] }` |
-| Önizle | `GET /api/campaigns/{id}/previews` | |
-| Onayla | `POST /api/campaigns/{id}/approval` | `{ "version": 6 }` |
-| Gönderimleri listele | `GET /api/campaigns/{id}/deliveries?status=failed&channel=sms` | |
-| İzni değiştir | `PUT /api/users/{userId}/consents/sms` | `{ "isGranted": false }` |
+| Adım                 | İstek                                                          | Gövde                                                                                                                               |
+| -------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Kampanya oluştur     | `POST /api/campaigns`                                          | `{ "brief": "Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki kullanıcılara %30 indirim hatırlatması gönder." }` |
+| Kitleyi üret         | `POST /api/campaigns/{id}/segment`                             | `{ "version": 1 }`                                                                                                                  |
+| Kitleyi yenile       | `POST /api/campaigns/{id}/audience`                            | `{ "version": 2 }`                                                                                                                  |
+| Metinleri üret       | `POST /api/campaigns/{id}/content`                             | `{ "version": 3 }`                                                                                                                  |
+| Metni düzenle        | `PUT /api/campaigns/{id}/content`                              | `{ "version": 4, "smsBody": "Merhaba {{first_name}}", "emailSubject": "Konu", "emailBody": "Metin" }`                               |
+| Kanal seç            | `PUT /api/campaigns/{id}/channels`                             | `{ "version": 5, "channels": ["sms"] }`                                                                                             |
+| Önizle               | `GET /api/campaigns/{id}/previews`                             |                                                                                                                                     |
+| Onayla               | `POST /api/campaigns/{id}/approval`                            | `{ "version": 6 }`                                                                                                                  |
+| Gönderimleri listele | `GET /api/campaigns/{id}/deliveries?status=failed&channel=sms` |                                                                                                                                     |
+| İzni değiştir        | `PUT /api/users/{userId}/consents/sms`                         | `{ "isGranted": false }`                                                                                                            |
 
 - Her değişiklik `version` değerini bir artırır; sonraki istekte son yanıttaki değer gönderilir. Onay artırmaz.
 - Temiz kurulumda bu brief 791 kişi bulur: 591 SMS, 676 e-posta izni.
@@ -250,14 +250,14 @@ docker compose exec postgres psql -U composer -c "SELECT channel, status, status
 
 ### Gönderim durumları
 
-| Arayüz | API | Anlamı |
-| --- | --- | --- |
-| Bekliyor | `queued` | Sırada veya tekrar denenmeyi bekliyor |
-| Gönderiliyor | `sending` | Bir worker'ın elinde |
-| Gitti | `sent` | Provider kabul etti |
-| Atlandı | `skipped` | İzin onaydan sonra çekildi, gönderilmedi |
-| Başarısız | `failed` | Gitmediği kesin |
-| Belirsiz | `unknown` | Yanıt alınamadı, gitmiş olabilir |
+| Arayüz       | API       | Anlamı                                   |
+| ------------ | --------- | ---------------------------------------- |
+| Bekliyor     | `queued`  | Sırada veya tekrar denenmeyi bekliyor    |
+| Gönderiliyor | `sending` | Bir worker'ın elinde                     |
+| Gitti        | `sent`    | Provider kabul etti                      |
+| Atlandı      | `skipped` | İzin onaydan sonra çekildi, gönderilmedi |
+| Başarısız    | `failed`  | Gitmediği kesin                          |
+| Belirsiz     | `unknown` | Yanıt alınamadı, gitmiş olabilir         |
 
 "Terk edilmiş sepet" örneğinin iki kanalı da açıkken 1.267 mesajı 10 ile 30 saniye arasında biter; ara sıra gelen 429 ve hatalar süreyi değiştirir. Bir worker çökerse elindeki mesajları 30 saniye sonra diğeri devralır.
 
@@ -282,10 +282,10 @@ Aynı komut ikinci kez çalışınca aynı `providerMessageId` döner, yeni mesa
 
 ### Sağlık ve ölçümler
 
-| Adres | Anlamı |
-| --- | --- |
-| `/healthz` | Süreç ayakta mı |
-| `/readyz` | Veritabanına ulaşıyor mu |
+| Adres      | Anlamı                                                             |
+| ---------- | ------------------------------------------------------------------ |
+| `/healthz` | Süreç ayakta mı                                                    |
+| `/readyz`  | Veritabanına ulaşıyor mu                                           |
 | `/metrics` | Prometheus ölçümleri: gönderim, retry, kuyruk, LLM süresi ve token |
 
 ```bash
@@ -303,11 +303,11 @@ make test
 
 Docker ve `make` yeterlidir. Key gerekmez, `.env` içinde key olsa da kullanılmaz. Çalışan uygulamaya ve verisine dokunmaz. İlk çalıştırma imajları indirir; yalnızca tarayıcı imajı yaklaşık 1 GB'tır.
 
-| Katman | Ne çalışır |
-| --- | --- |
-| Backend | `gofmt`, `go vet`, birim testleri ve gerçek PostgreSQL ile entegrasyon testleri |
-| Frontend | Prettier, ESLint, tip kontrolü, Vitest |
-| Uçtan uca | Chromium ile tam akış, limit kilidi, belirsiz brief, onaydan sonra izin çekme |
+| Katman    | Ne çalışır                                                                      |
+| --------- | ------------------------------------------------------------------------------- |
+| Backend   | `gofmt`, `go vet`, birim testleri ve gerçek PostgreSQL ile entegrasyon testleri |
+| Frontend  | Prettier, ESLint, tip kontrolü, Vitest                                          |
+| Uçtan uca | Chromium ile tam akış, limit kilidi, belirsiz brief, onaydan sonra izin çekme   |
 
 GitHub Actions her push'ta aynı komutu çalıştırır. Uçtan uca bir test kalırsa ekran görüntüsü ve adım kaydı (`trace.zip`) `frontend/test-results/` altındadır; kaydı <https://trace.playwright.dev> sayfasına sürükleyerek aç, dosya tarayıcında kalır.
 
@@ -362,15 +362,15 @@ docker compose -p smart-campaign-composer-eval -f compose.yaml -f compose.eval.y
 
 ## Kapsam ve bilinen sınırlar
 
-| Konu | Durum |
-| --- | --- |
-| Çekirdek akış: brief, kitle, metin, onay, gönderim, canlı takip | Hazır |
-| CI (bonus) | Hazır |
-| Zamanlanmış gönderim ve iptal (bonus) | Henüz yok; onaylanan kampanya hemen gider |
-| A/B varyantları ve dile göre içerik (bonus) | Kapsam dışı |
-| Gerçek Claude ile deneme ve eval sonucu | Henüz yapılmadı |
-| Firefox ve Safari | Denenmedi; testler Chromium ile çalışır |
-| Giriş ve yetki | Yok |
+| Konu                                                            | Durum                                     |
+| --------------------------------------------------------------- | ----------------------------------------- |
+| Çekirdek akış: brief, kitle, metin, onay, gönderim, canlı takip | Hazır                                     |
+| CI (bonus)                                                      | Hazır                                     |
+| Zamanlanmış gönderim ve iptal (bonus)                           | Henüz yok; onaylanan kampanya hemen gider |
+| A/B varyantları ve dile göre içerik (bonus)                     | Kapsam dışı                               |
+| Gerçek Claude ile deneme ve eval sonucu                         | Henüz yapılmadı                           |
+| Firefox ve Safari                                               | Denenmedi; testler Chromium ile çalışır   |
+| Giriş ve yetki                                                  | Yok                                       |
 
 - **Mock LLM** şehir, sepete ekleme, satın alma ve süreyi anlar. Çeviremediği sayı, şehir veya "veya" için soru sorar. Kelime kalıplarıyla çalıştığı için "VIP müşteri" gibi sözleri atlayabilir; hedef kitle bölümündeki kuralı kontrol et.
 - **Başlamış gönderim durdurulamaz.** Yalnızca izni kapatılan kişinin bekleyen mesajı atlanır.
@@ -380,14 +380,14 @@ Diğer sınırlar [docs/architecture.md](docs/architecture.md) bölüm 12'dedir.
 
 ## Dokümanlar
 
-| Dosya | İçerik |
-| --- | --- |
-| [docs/case.md](docs/case.md) | Case tanımı |
+| Dosya                                        | İçerik                              |
+| -------------------------------------------- | ----------------------------------- |
+| [docs/case.md](docs/case.md)                 | Case tanımı                         |
 | [docs/architecture.md](docs/architecture.md) | Sistem mimarisi ve bilinen sınırlar |
-| [docs/llm-design.md](docs/llm-design.md) | Prompt, JSON şema, doğrulama, eval |
-| [docs/api.md](docs/api.md) | API sözleşmesi |
-| [DECISIONS.md](DECISIONS.md) | Onaylanan kararlar ve nedenleri |
-| [CLAUDE.md](CLAUDE.md) | Kod yazan ajanın kuralları |
-| [ai-sessions/](ai-sessions/) | AI oturum kayıtları |
+| [docs/llm-design.md](docs/llm-design.md)     | Prompt, JSON şema, doğrulama, eval  |
+| [docs/api.md](docs/api.md)                   | API sözleşmesi                      |
+| [DECISIONS.md](DECISIONS.md)                 | Onaylanan kararlar ve nedenleri     |
+| [CLAUDE.md](CLAUDE.md)                       | Kod yazan ajanın kuralları          |
+| [ai-sessions/](ai-sessions/)                 | AI oturum kayıtları                 |
 
-`docs/reviews/`, `.codex/` ve `.agents/`, salt okunur AI reviewer'ların tanımı ve engelleridir. `.agents/` altındaki Antigravity engeli şu an kapalıdır.
+`docs/reviews/`, `.codex/` ve `.agents/`, salt okunur AI reviewer'ların tanımı ve engelleridir.
